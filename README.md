@@ -1,39 +1,48 @@
 # GeetaTalks
 
-Automated YouTube Shorts pipeline for **GeetaTalks**, publishing two vertical Bhagavad Gita Shorts every day (**7:00 AM IST** and **7:00 PM IST**), rendered in code with [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar.git).
+Automated YouTube Shorts pipeline for **GeetaTalks** — rendering cinematic **50–60 second** (target **~55–58s**) vertical **Impasto Oil Painting** mini-films with [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar.git), narrated in a soft female Hindi/Hinglish storytelling voice (`hi-IN-SwaraNeural`).
+
+Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES.md)**.
 
 ## Repository Structure
 
 | File | Purpose |
 | --- | --- |
-| `shlokas.json` | Rotation state (`last_style_index`), 12 Lemo-Opuscar style folder slugs, and 14 iconic Bhagavad Gita shlokas in Devanagari Sanskrit with completion flags (`done`). |
-| `upload_youtube.py` | CLI tool to upload a rendered video via resumable `youtube.videos().insert` as `private` and schedule its `publishAt` time. |
-| `setup.sh` | Verifies `node`, `ffmpeg`, and `python3`, installs `google-auth` and `google-api-python-client`, and clones Lemo-Opuscar (`--depth 1`) into `$HOME/lemo-opuscar`. |
+| `AUTOPILOT_RULES.md` | Authoritative autopilot spec: cooldown, OAuth checks, clean branding, 5-scene Impasto story arc, `hi-IN-SwaraNeural` voice + `-16 LUFS` mastering, QA, and upload rules. |
+| `shlokas.json` | Locked style (`["impasto"]`), rotation state (`last_style_index`), `last_scheduled_at` cooldown timestamp, and Bhagavad Gita shlokas with internal IDs and `done` flags. |
+| `autopilot_preflight.py` | Runs `git pull`, enforces cooldown (`< 4.5h` ago or `<= 3h` future), validates OAuth token refresh against `oauth2.googleapis.com`, checks required dependencies, and prints the next pending shloka. |
+| `audio_pipeline.py` | Generates narration via `hi-IN-SwaraNeural` (`rate="-10%"`, `pitch="-2Hz"`), applies warmth/de-harshness EQ + subtle room tail, mixes music bed at `-20 dB`, limits at `0.89`, and normalizes to `-16 LUFS` (`TP <= -1.5 dBTP`). |
+| `upload_youtube.py` | CLI resumable uploader (`youtube.videos().insert` as `private` with scheduled `publishAt`). Refuses robotic verse codes (`BG x.y`, `Chapter x`) in titles. |
+| `setup.sh` | Checks `node`, `ffmpeg`, `ffprobe`, `python3`, installs Python dependencies (`google-auth`, `google-api-python-client`, `edge-tts`, `numpy`, `scipy`, `soundfile`, `pillow`), checks Devanagari fonts, and clones `lemo-opuscar` if missing. |
 | `PRIVACY.md` | Privacy policy for the GeetaTalks Google OAuth app (single-owner automation, no third-party data collected). |
 
-*(This repository is based on a fork of `lemomo-ai/lemo-opuscar`, so all Lemo-Opuscar `styles/`, `core/`, and `tools/` directories remain available.)*
+*(Based on a fork of `lemomo-ai/lemo-opuscar`, so all `styles/`, `core/`, and `tools/` directories remain available.)*
 
-## Daily Cloud Workflow (2:00 AM IST)
+## Upgraded Autopilot Workflow
 
-1. Run `./setup.sh` to verify tools and install upload dependencies.
-2. Read the next two shlokas from `shlokas.json` where `"done": false`, advancing `"last_style_index"` modulo the length of `"styles"` for each Short.
-3. Render both Shorts at **1080×1920** (vertical 9:16) using the selected Lemo-Opuscar styles.
-4. Schedule both uploads using `upload_youtube.py`:
-   - Morning Short: **07:00 IST** (`+05:30`, i.e., `01:30:00Z` UTC)
-   - Evening Short: **19:00 IST** (`+05:30`, i.e., `13:30:00Z` UTC)
-5. Mark the uploaded shlokas `"done": true` and commit the updated `shlokas.json`.
-
-### Upload CLI Usage
-
-```bash
-python3 upload_youtube.py <video_path> <title> <description> <publish_at_iso8601>
-```
-
-Example:
-
-```bash
-python3 upload_youtube.py output/short_2_47.mp4 "Karma Yoga | Gita 2.47 #Shorts" "Bhagavad Gita Chapter 2, Verse 47" "2026-12-21T01:30:00Z"
-```
+1. **Preflight & Cooldown:**
+   ```bash
+   python3 autopilot_preflight.py
+   ```
+   Pulls `main`, checks `last_scheduled_at` cooldown (skips if `< 4.5h` ago or `<= 3h` in the future), verifies OAuth refresh against `oauth2.googleapis.com` (fails loudly on DNS/network/auth errors), and verifies `ffmpeg`, `ffprobe`, `edge-tts`, and `google-api-python-client`.
+2. **Script & Voice (`50–60s`, target `~55–58s`):**
+   - Sanskrit shloka only from `The_Bhagavad_Gita.pdf` / `shlokas.json`; original heartfelt Hindi/Hinglish narration.
+   - Voice: `hi-IN-SwaraNeural` (`rate="-10%"`, `pitch="-2Hz"`) — never `hi-IN-MadhurNeural`.
+   - EQ + subtle room tail, music bed `-20 dB` under voice, `alimiter=limit=0.89`, two-pass loudnorm **`-16 LUFS`**.
+3. **5-Scene Impasto Film (`1080×1920`, `24 fps`, H.264 `yuv420p`):**
+   - Scene 1 (`0–9s`): The Struggle
+   - Scene 2 (`9–21s`): The Battlefield / Setting
+   - Scene 3 (`21–35s`): Divine Presence (majestic Lord Krishna / Arjuna in painterly chiaroscuro & aura — no crude cartoon faces)
+   - Scene 4 (`35–48s`): Shloka & Awakening (clean Devanagari verse inside safe margins)
+   - Scene 5 (`48–58s`): Peace & Resolution (1-line Hinglish takeaway)
+   - **Clean Branding:** No `BG x.y` or `Chapter x, Verse y` codes on screen or in YouTube titles!
+4. **QA & Scheduled Upload (`+90 min` IST):**
+   - Verify with `ffprobe`, `blackdetect`, `ebur128` (`-16 LUFS`, `<= -1.5 dBTP`), and visually inspect an 8-frame contact sheet spanning all 5 scenes.
+   - Upload via:
+     ```bash
+     python3 upload_youtube.py <video_path> "<story_title #Shorts>" "<description>" "<YYYY-MM-DDTHH:MM:00+05:30>"
+     ```
+   - Only after upload succeeds: mark `"done": true`, update `"last_scheduled_at"`, and push **only `shlokas.json`** to `origin/main`.
 
 ## Required Environment Secrets
 

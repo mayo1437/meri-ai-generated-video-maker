@@ -12,6 +12,7 @@ Required environment variables:
 
 import logging
 import os
+import re
 import sys
 
 from google.auth.exceptions import RefreshError
@@ -29,9 +30,27 @@ logger = logging.getLogger("upload_youtube")
 
 TOKEN_URI = "https://oauth2.googleapis.com/token"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
-TAGS = ["BhagavadGita", "GeetaTalks", "Shorts", "Gita", "Spirituality"]
+TAGS = ["BhagavadGita", "ShriKrishna", "GeetaTalks", "Shorts", "Spirituality", "HindiMotivation"]
 CATEGORY_ID = "22"  # People & Blogs
 CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB resumable upload chunks
+FORBIDDEN_TITLE_PATTERNS = (
+    re.compile(r"\bBG\s*\d+\.\d+\b", re.IGNORECASE),
+    re.compile(r"\bChapter\s+\d+\b", re.IGNORECASE),
+    re.compile(r"\bVerse\s+\d+\b", re.IGNORECASE),
+    re.compile(r"\bGita\s+\d+\.\d+\b", re.IGNORECASE),
+)
+
+
+def validate_title(title: str) -> None:
+    for pat in FORBIDDEN_TITLE_PATTERNS:
+        if pat.search(title):
+            logger.error(
+                "Title violates Clean Branding rule (contains robotic verse code matching %s): %r",
+                pat.pattern,
+                title,
+            )
+            logger.error("Use a story/emotion title ending with '#Shorts' (see AUTOPILOT_RULES.md §2).")
+            sys.exit(2)
 
 
 def get_required_env(name: str) -> str:
@@ -66,6 +85,7 @@ def build_youtube_client():
 
 
 def upload_video(video_path: str, title: str, description: str, publish_at: str) -> str:
+    validate_title(title)
     if not os.path.isfile(video_path):
         logger.error("Video file not found: %s", video_path)
         sys.exit(1)
