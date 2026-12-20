@@ -1,18 +1,7 @@
 {
-  "last_style_index": -1,
+  "last_style_index": 0,
   "styles": [
-    "impasto",
-    "watercolor",
-    "ink-wash",
-    "ukiyoe",
-    "stained-glass",
-    "woodcut",
-    "papercut-red",
-    "crayon-book",
-    "risograph",
-    "chalkboard",
-    "gilded-illumination",
-    "urban-sketch"
+    "impasto"
   ],
   "shlokas": [
     {
@@ -20,7 +9,7 @@
       "chapter": 2,
       "verse": 47,
       "sanskrit": "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।\nमा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि॥",
-      "done": false
+      "done": true
     },
     {
       "id": "2.20",
@@ -113,5 +102,6 @@
       "sanskrit": "सर्वधर्मान्परित्यज्य मामेकं शरणं व्रज।\nअहं त्वा सर्वपापेभ्यो मोक्षयिष्यामि मा शुचः॥",
       "done": false
     }
-  ]
+  ],
+  "last_scheduled_at": "2026-12-21T04:21:00+05:30"
 }
