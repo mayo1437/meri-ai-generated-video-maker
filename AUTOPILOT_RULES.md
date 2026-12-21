@@ -104,8 +104,13 @@ Vary palette, lighting mood, and deity composition per shloka:
    - Generate and visually inspect an **8-frame contact sheet** spanning all 5 scenes.
    - Verify: Lord Krishna / divine presence rendered respectfully, crisp Devanagari matras, zero `BG x.y` / `Chapter x` codes on screen, safe margins respected (`140px` top, `320px` bottom, `90px` sides).
    - Fix issues and re-render if needed before uploading.
-3. **Upload & state update:**
-   - Compute `publish_at` = current time in `Asia/Kolkata` (IST, `+05:30`) + **90 minutes** (`YYYY-MM-DDTHH:MM:00+05:30`).
+3. **Upload & state update (3× Daily IST Posting Slots):**
+   - Daily posting slots in `Asia/Kolkata` (`+05:30`):
+     - **Morning:** `07:00` IST (`07:00 AM`)
+     - **Afternoon:** `13:00` IST (`1:00 PM`)
+     - **Evening:** `19:00` IST (`7:00 PM`)
+     - Then rolls to `07:00` IST the next day.
+   - Use `recommended_publish_at` from `autopilot_preflight.py` (or the shloka's pre-assigned `scheduled_slot_ist` if still in the future; otherwise the next upcoming `07:00`, `13:00`, or `19:00` IST slot).
    - Upload via `python3 upload_youtube.py <video.mp4> "<title>" "<desc>" "<publish_at>"`.
    - Update `shlokas.json` **only after upload succeeds**: mark `"done": true`, update `"last_style_index": 0`, and set `"last_scheduled_at": "<publish_at>"`.
    - Commit and push **ONLY `shlokas.json`** to `origin/main` (never commit `.mp4` or temp files).

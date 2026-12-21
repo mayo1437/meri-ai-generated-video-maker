@@ -138,6 +138,37 @@ def check_dependencies() -> None:
         sys.exit(3)
 
 
+def get_next_slot_ist(data: dict, now_utc: datetime | None = None) -> str:
+    """Return the next upcoming IST slot from schedule_slots_ist (07:00, 13:00, 19:00)."""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    ist = ZoneInfo(data.get("schedule_timezone") or "Asia/Kolkata")
+    slots = data.get("schedule_slots_ist") or ["07:00", "13:00", "19:00"]
+    now_ist = (now_utc or datetime.now(timezone.utc)).astimezone(ist)
+    # Require at least 15 minutes lead time for YouTube scheduling
+    min_dt = now_ist + timedelta(minutes=15)
+
+    last_sched = data.get("last_scheduled_at")
+    if last_sched:
+        parsed = datetime.fromisoformat(last_sched.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        after_last = parsed.astimezone(ist) + timedelta(minutes=1)
+        if after_last > min_dt:
+            min_dt = after_last
+
+    day = min_dt.date()
+    for _ in range(7):
+        for slot in slots:
+            hh, mm = map(int, slot.split(":"))
+            cand = datetime(day.year, day.month, day.day, hh, mm, 0, tzinfo=ist)
+            if cand >= min_dt:
+                return cand.strftime("%Y-%m-%dT%H:%M:00+05:30")
+        day += timedelta(days=1)
+    return min_dt.strftime("%Y-%m-%dT%H:%M:00+05:30")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="GeetaTalks Autopilot preflight checker.")
     parser.add_argument("--no-pull", action="store_true", help="Skip git pull origin main.")
@@ -173,13 +204,23 @@ def main() -> None:
     if styles != ["impasto"]:
         print(f"WARNING: Expected locked styles ['impasto'], found {styles}.", file=sys.stderr)
 
+    recommended_slot = get_next_slot_ist(data)
+    next_item = remaining[0]
+    if next_item.get("scheduled_slot_ist"):
+        # Use pre-assigned slot only if it's still in the future (+15m)
+        assigned_dt = datetime.fromisoformat(next_item["scheduled_slot_ist"].replace("Z", "+00:00"))
+        if assigned_dt.astimezone(timezone.utc) >= datetime.now(timezone.utc):
+            recommended_slot = next_item["scheduled_slot_ist"]
+
     print(
         json.dumps(
             {
                 "status": "PREFLIGHT_OK",
                 "style": style,
                 "remaining_count": len(remaining),
-                "next_shloka": remaining[0],
+                "schedule_slots_ist": data.get("schedule_slots_ist") or ["07:00", "13:00", "19:00"],
+                "recommended_publish_at": recommended_slot,
+                "next_shloka": next_item,
                 "last_scheduled_at": data.get("last_scheduled_at"),
             },
             ensure_ascii=False,
