@@ -1,43 +1,45 @@
 # GeetaTalks
 
-Automated YouTube Shorts pipeline for **GeetaTalks** — rendering cinematic **50–60 second** (target **~55–58s**) vertical **Impasto Oil Painting** mini-films with [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar.git), narrated in a soft female Hindi/Hinglish storytelling voice (`hi-IN-SwaraNeural`).
+Automated YouTube Shorts pipeline for **GeetaTalks** — rendering dynamic **Impasto Oil Painting** mini-films at **1080×1920, 35 fps** with [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar.git), narrated in a deep, calm, wise-elder Hindi/Hinglish voice (`hi-IN-MadhurNeural`, `pitch="-8Hz"`, `rate="+2%"`).
 
-Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES.md)**.
+Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES.md)** (v3).
 
 ## Repository Structure
 
 | File | Purpose |
 | --- | --- |
-| `AUTOPILOT_RULES.md` | Authoritative autopilot spec: cooldown, OAuth checks, clean branding, 5-scene Impasto story arc, `hi-IN-SwaraNeural` voice + `-16 LUFS` mastering, QA, and upload rules. |
-| `shlokas.json` | Locked style (`["impasto"]`), rotation state (`last_style_index`), `schedule_slots_ist` (`07:00`, `13:00`, `19:00`), `last_scheduled_at` cooldown timestamp, and all **701** Bhagavad Gita Sanskrit verses with internal IDs, rolling `scheduled_slot_ist`, and `done` flags (14 iconic verses first, then remaining verses in canonical order). |
-| `autopilot_preflight.py` | Runs `git pull`, enforces cooldown (`< 4.5h` ago or `<= 3h` future), validates OAuth token refresh against `oauth2.googleapis.com`, checks required dependencies, and prints the next pending shloka + recommended IST slot (`07:00`, `13:00`, or `19:00`). |
-| `audio_pipeline.py` | Generates narration via `hi-IN-SwaraNeural` (`rate="+5%"`, `pitch="-2Hz"`), applies warmth/de-harshness EQ + subtle room tail, mixes music bed at `-20 dB`, limits at `0.89`, and normalizes to `-16 LUFS` (`TP <= -1.5 dBTP`). |
-| `upload_youtube.py` | CLI resumable uploader (`youtube.videos().insert` as `private` with scheduled `publishAt`). Refuses robotic verse codes (`BG x.y`, `Chapter x`) in titles. |
+| `AUTOPILOT_RULES.md` | Authoritative v3 autopilot spec: preflight/cooldown, natural voice-driven duration (`<= 59.5s`), **35 fps** dynamic 5-beat Impasto storytelling, `hi-IN-MadhurNeural` wise-elder voice + `-15.5 LUFS` mastering, clean branding, QA, and upload rules. |
+| `shlokas.json` | Locked style (`["impasto"]`), rotation state (`last_style_index`), `schedule_slots_ist` (`07:00`, `13:00`, `19:00` reference slots), `last_scheduled_at` cooldown timestamp, and all **701** Bhagavad Gita Sanskrit verses with internal IDs and `done` flags. |
+| `autopilot_preflight.py` | Runs `git pull`, enforces cooldown (`< 4.5h` ago or `<= 3h` future → `"Skipping — cooldown active."`), validates live OAuth refresh against `oauth2.googleapis.com`, checks dependencies (`ffmpeg`, `ffprobe`, `edge-tts`, `google-api-python-client`), and prints the next pending shloka. |
+| `audio_pipeline.py` | Enforces `hi-IN-MadhurNeural` (`pitch="-8Hz"`, `rate="+2%"`, forbidding `hi-IN-SwaraNeural`), applies broadcast EQ + compression + subtle room tail, mixes music bed at `-22 dB`, limits with `alimiter=limit=0.84:level=false`, normalizes to **`-15.5 LUFS`** (`TP <= -1.5 dBTP`), and computes proportional 5-beat timings at **35 fps** (`<= 59.5s`). |
+| `upload_youtube.py` | CLI resumable uploader (`youtube.videos().insert` as `private` with scheduled `publishAt`). Refuses robotic verse codes (`BG x.y`, `Chapter x`, `Verse x`, `Gita x.y`) in titles. |
 | `setup.sh` | Checks `node`, `ffmpeg`, `ffprobe`, `python3`, installs Python dependencies (`google-auth`, `google-api-python-client`, `edge-tts`, `numpy`, `scipy`, `soundfile`, `pillow`), checks Devanagari fonts, and clones `lemo-opuscar` if missing. |
 | `PRIVACY.md` | Privacy policy for the GeetaTalks Google OAuth app (single-owner automation, no third-party data collected). |
 
 *(Based on a fork of `lemomo-ai/lemo-opuscar`, so all `styles/`, `core/`, and `tools/` directories remain available.)*
 
-## Upgraded Autopilot Workflow
+## v3 Autopilot Workflow
 
-1. **Preflight & Cooldown:**
+1. **Setup & Preflight:**
    ```bash
    python3 autopilot_preflight.py
    ```
-   Pulls `main`, checks `last_scheduled_at` cooldown (skips if `< 4.5h` ago or `<= 3h` in the future), verifies OAuth refresh against `oauth2.googleapis.com` (fails loudly on DNS/network/auth errors), verifies `ffmpeg`, `ffprobe`, `edge-tts`, and `google-api-python-client`, and outputs the next shloka + `recommended_publish_at` (`07:00`, `13:00`, or `19:00` IST).
-2. **Script & Voice (`50–60s`, target `~55–58s`):**
-   - Sanskrit shloka only (no copyrighted translations); original heartfelt Hindi/Hinglish narration.
-   - Voice: `hi-IN-SwaraNeural` (`rate="+5%"`, `pitch="-2Hz"`) — never `hi-IN-MadhurNeural`.
-   - EQ + subtle room tail, music bed `-20 dB` under voice, `alimiter=limit=0.89`, two-pass loudnorm **`-16 LUFS`**.
-3. **5-Scene Impasto Film (`1080×1920`, `24 fps`, H.264 `yuv420p`):**
-   - Scene 1 (`0–9s`): The Struggle
-   - Scene 2 (`9–21s`): The Battlefield / Setting
-   - Scene 3 (`21–35s`): Divine Presence (majestic Lord Krishna / Arjuna in painterly chiaroscuro & aura — no crude cartoon faces)
-   - Scene 4 (`35–48s`): Shloka & Awakening (clean Devanagari verse inside safe margins)
-   - Scene 5 (`48–58s`): Peace & Resolution (1-line Hinglish takeaway)
-   - **Clean Branding:** No `BG x.y` or `Chapter x, Verse y` codes on screen or in YouTube titles!
-4. **QA & Scheduled Upload (Daily IST Slots: `07:00`, `13:00`, `19:00`):**
-   - Verify with `ffprobe`, `blackdetect`, `ebur128` (`-16 LUFS`, `<= -1.5 dBTP`), and visually inspect an 8-frame contact sheet spanning all 5 scenes.
+   Pulls `main`, checks `last_scheduled_at` cooldown (`4.5h` past / `3h` future), verifies live OAuth refresh against `oauth2.googleapis.com`, and checks `ffmpeg`, `ffprobe`, `edge-tts`, and `google-api-python-client` (run `./setup.sh` if anything is missing). Fails loudly on network/auth errors.
+2. **Natural Duration & Voice (`28–55s` typical, strictly `<= 59.5s`):**
+   - Never stretch speech or pad dead air to hit 60s. First **2.5s = immediate hook**.
+   - Sanskrit shloka only (no copyrighted translations); fresh, punchy Hinglish storytelling.
+   - Voice: **`hi-IN-MadhurNeural`** (`pitch="-8Hz"`, `rate="+2%"`) — `hi-IN-SwaraNeural` is forbidden.
+   - Mastering: `highpass=f=70,lowpass=f=8500,equalizer=f=150:t=q:w=1.0:g=2.5,equalizer=f=2800:t=q:w=1.2:g=1.5,equalizer=f=4500:t=q:w=1.8:g=-2.5,acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180` + subtle room tail, bed **`-22 dB`** below narration, `alimiter=limit=0.84:level=false`, two-pass loudnorm **`-15.5 LUFS`** (`TP <= -1.5 dBTP`).
+3. **Dynamic 5-Beat Impasto Film (`1080×1920`, `35 fps`, H.264 `yuv420p`):**
+   - Map beats proportionally via `python3 audio_pipeline.py beats <audio_duration_s> --tail 1.5`:
+     - `0%–18%`: Hook / Struggle
+     - `18%–38%`: Setting / Tension
+     - `38%–62%`: Divine Presence (majestic Lord Krishna / Arjuna via chiaroscuro & aura — no crude cartoon faces)
+     - `62%–82%`: Shloka & Awakening (crisp Devanagari verse inside safe margins)
+     - `82%–100%`: Payoff & Stillness (1-line Hinglish takeaway + `~1.5s` gentle tail)
+   - **Clean Branding:** No `BG x.y`, `Chapter x`, or `Verse x` codes on screen or in YouTube titles!
+4. **QA & Scheduled Upload (`+90 min` IST):**
+   - Verify with `ffprobe` (`<= 59.5s`, `1080×1920`, `35 fps`, H.264 `yuv420p`, AAC audio), `blackdetect`, `ebur128` (`≈ -15.5 LUFS`, `<= -1.5 dBTP`), and inspect an 8-frame contact sheet spanning all 5 beats.
    - Upload via:
      ```bash
      python3 upload_youtube.py <video_path> "<story_title #Shorts>" "<description>" "<YYYY-MM-DDTHH:MM:00+05:30>"

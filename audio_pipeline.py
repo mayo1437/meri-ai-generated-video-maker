@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""GeetaTalks audio synthesis & mastering helper.
+"""GeetaTalks v3 audio synthesis, mastering & natural-duration helper.
 
-Enforces the permanent GeetaTalks sound rules:
-- Soft female storyteller voice: `hi-IN-SwaraNeural` (rate="+5%", pitch="-2Hz").
-  Explicitly forbids `hi-IN-MadhurNeural`.
-- Warmth & de-harshness narration chain:
-    highpass=f=80,lowpass=f=6800,
-    equalizer=f=220:t=q:w=1.2:g=1.5,
-    equalizer=f=3500:t=q:w=1.5:g=-2.0
-  plus a very subtle warm room tail.
-- Soft tanpura / flute pad & gentle chimes kept -20 dB below narration.
-- True-peak limiter `alimiter=limit=0.89` (<= -1.5 dBTP) and two-pass
-  FFmpeg loudnorm to **-16 LUFS**.
+Enforces the permanent GeetaTalks v3 rules:
+- Deep, soothing, weighty wise-elder voice: `hi-IN-MadhurNeural`
+  (`pitch="-8Hz"`, `rate="+2%"`). Replaces and forbids `hi-IN-SwaraNeural`.
+- Broadcast-clean narration chain (warm chest weight + clarity + subtle room tail):
+    highpass=f=70,lowpass=f=8500,
+    equalizer=f=150:t=q:w=1.0:g=2.5,
+    equalizer=f=2800:t=q:w=1.2:g=1.5,
+    equalizer=f=4500:t=q:w=1.8:g=-2.5,
+    acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180
+  plus a very subtle warm room tail (`aecho`).
+- Deep tanpura / soft flute pad kept `-22 dB` below narration.
+- True-peak limiter `alimiter=limit=0.84:level=false` (true peak <= -1.5 dBTP)
+  and two-pass FFmpeg loudnorm to **-15.5 LUFS**.
+- Natural voice-driven duration (typical 28–55s, strictly <= 59.5s — NEVER pad
+  dead air or stretch speech to hit 60s), with 5 proportional visual beats
+  (`0%–18%`, `18%–38%`, `38%–62%`, `62%–82%`, `82%–100%`) + ~1.5s gentle tail.
+- Output frame rate constant: `TARGET_FPS = 35`.
 
 CLI usage:
-    python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav>
+    python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav> [--skip-eq]
+    python3 audio_pipeline.py beats <audio_duration_s> [--tail 1.5]
 """
 
 import asyncio
@@ -24,33 +31,97 @@ import re
 import subprocess
 import sys
 
-VOICE_NAME = "hi-IN-SwaraNeural"
-VOICE_RATE = "+5%"
-VOICE_PITCH = "-2Hz"
-FORBIDDEN_VOICES = {"hi-IN-MadhurNeural"}
+VOICE_NAME = "hi-IN-MadhurNeural"
+VOICE_RATE = "+2%"
+VOICE_PITCH = "-8Hz"
+FORBIDDEN_VOICES = {"hi-IN-SwaraNeural"}
 
 NARRATION_EQ_FILTER = (
-    "highpass=f=80,"
-    "lowpass=f=6800,"
-    "equalizer=f=220:t=q:w=1.2:g=1.5,"
-    "equalizer=f=3500:t=q:w=1.5:g=-2.0,"
-    "aecho=0.8:0.88:28|44:0.08|0.05"
+    "highpass=f=70,"
+    "lowpass=f=8500,"
+    "equalizer=f=150:t=q:w=1.0:g=2.5,"
+    "equalizer=f=2800:t=q:w=1.2:g=1.5,"
+    "equalizer=f=4500:t=q:w=1.8:g=-2.5,"
+    "acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180,"
+    "aecho=0.8:0.88:28|44:0.06|0.04"
 )
 
-MUSIC_BELOW_VOICE_DB = -20.0
-LIMITER_FILTER = "alimiter=limit=0.89:level=false"
-TARGET_LUFS = -16.0
+MUSIC_BELOW_VOICE_DB = -22.0
+LIMITER_FILTER = "alimiter=limit=0.84:level=false"
+TARGET_LUFS = -15.5
 TARGET_TP = -1.5
 SAMPLE_RATE = 48000
+
+# Video timing & natural duration rules (v3)
+TARGET_FPS = 35
+TYPICAL_MIN_DURATION_S = 28.0
+TYPICAL_MAX_DURATION_S = 55.0
+MAX_DURATION_S = 59.5
+ENDING_TAIL_S = 1.5
+
+BEAT_PROPORTIONS = (
+    ("hook_struggle", 0.00, 0.18),
+    ("setting_tension", 0.18, 0.38),
+    ("divine_presence", 0.38, 0.62),
+    ("shloka_awakening", 0.62, 0.82),
+    ("payoff_stillness", 0.82, 1.00),
+)
 
 
 def validate_voice(voice: str) -> str:
     if voice in FORBIDDEN_VOICES or voice != VOICE_NAME:
         raise ValueError(
-            f"Voice '{voice}' is forbidden by GeetaTalks Autopilot rules. "
-            f"Always use '{VOICE_NAME}' (rate={VOICE_RATE}, pitch={VOICE_PITCH})."
+            f"Voice '{voice}' is forbidden by GeetaTalks v3 rules. "
+            f"Always use '{VOICE_NAME}' (pitch={VOICE_PITCH}, rate={VOICE_RATE})."
         )
     return voice
+
+
+def validate_duration(duration_s: float) -> float:
+    """Enforce natural duration strictly <= 59.5s (never exceed 60s)."""
+    dur = float(duration_s)
+    if dur <= 0:
+        raise ValueError(f"Duration must be positive, got {dur:.2f}s.")
+    if dur > MAX_DURATION_S:
+        raise ValueError(
+            f"Duration {dur:.2f}s exceeds GeetaTalks v3 hard limit of {MAX_DURATION_S:.1f}s. "
+            "Tighten the script naturally — never exceed 60s."
+        )
+    return dur
+
+
+def compute_beat_windows(audio_duration_s: float, tail_s: float = ENDING_TAIL_S) -> dict:
+    """Map the 5 visual story beats proportionally to actual narration duration + gentle tail."""
+    audio_dur = validate_duration(audio_duration_s)
+    tail = max(0.0, float(tail_s))
+    total_dur = audio_dur + tail
+    if total_dur > MAX_DURATION_S:
+        raise ValueError(
+            f"Total duration {total_dur:.2f}s (audio {audio_dur:.2f}s + tail {tail:.2f}s) "
+            f"exceeds GeetaTalks v3 hard limit of {MAX_DURATION_S:.1f}s."
+        )
+    beats = []
+    for name, p0, p1 in BEAT_PROPORTIONS:
+        start = round(audio_dur * p0, 3)
+        end = round(audio_dur * p1, 3)
+        beats.append(
+            {
+                "beat": name,
+                "start_s": start,
+                "end_s": end,
+                "duration_s": round(end - start, 3),
+                "pct_range": f"{int(p0 * 100)}%–{int(p1 * 100)}%",
+            }
+        )
+    return {
+        "audio_duration_s": round(audio_dur, 3),
+        "ending_tail_s": round(tail, 3),
+        "total_duration_s": round(total_dur, 3),
+        "fps": TARGET_FPS,
+        "total_frames": int(round(total_dur * TARGET_FPS)),
+        "within_typical_range": TYPICAL_MIN_DURATION_S <= audio_dur <= TYPICAL_MAX_DURATION_S,
+        "beats": beats,
+    }
 
 
 async def _synth_async(text: str, mp3_path: str, voice: str, rate: str, pitch: str) -> None:
@@ -67,7 +138,7 @@ def synthesize_narration_line(
     rate: str = VOICE_RATE,
     pitch: str = VOICE_PITCH,
 ) -> str:
-    """Synthesize a single line via hi-IN-SwaraNeural and apply warm EQ + room tail."""
+    """Synthesize a single line via hi-IN-MadhurNeural and apply v3 broadcast EQ + room tail."""
     validate_voice(voice)
     mp3_path = os.path.splitext(out_wav)[0] + ".raw.mp3"
     asyncio.run(_synth_async(text, mp3_path, voice, rate, pitch))
@@ -107,7 +178,7 @@ def _measure_rms_db(wav_path: str) -> float:
 
 
 def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str, apply_eq: bool = True) -> dict:
-    """Mix narration + music bed (-20 dB below voice), limit at 0.89, loudnorm to -16 LUFS."""
+    """Mix narration + music bed (-22 dB below voice), limit at 0.84, loudnorm to -15.5 LUFS."""
     voice_rms = _measure_rms_db(narration_wav)
     bed_rms = _measure_rms_db(music_bed_wav)
     target_bed_rms = voice_rms + MUSIC_BELOW_VOICE_DB
@@ -136,7 +207,7 @@ def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str, apply_eq: b
         check=True,
     )
 
-    # Two-pass loudnorm to -16 LUFS, true peak <= -1.5 dBTP
+    # Two-pass loudnorm to -15.5 LUFS, true peak <= -1.5 dBTP
     p1 = subprocess.run(
         [
             "ffmpeg", "-y",
@@ -180,6 +251,9 @@ def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str, apply_eq: b
     m2 = re.search(r'\{[\s\S]*?"output_i"[\s\S]*?\}', p2.stderr)
     out_stats = json.loads(m2.group(0)) if m2 else {}
     return {
+        "voice": VOICE_NAME,
+        "pitch": VOICE_PITCH,
+        "rate": VOICE_RATE,
         "voice_rms_db": round(voice_rms, 2),
         "bed_gain_db": round(bed_gain_db, 2),
         "target_lufs": TARGET_LUFS,
@@ -190,6 +264,14 @@ def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str, apply_eq: b
 
 def main() -> None:
     args = sys.argv[1:]
+    if len(args) >= 2 and args[0] == "beats":
+        audio_dur = float(args[1])
+        tail = ENDING_TAIL_S
+        if "--tail" in args:
+            t_idx = args.index("--tail")
+            tail = float(args[t_idx + 1])
+        print(json.dumps(compute_beat_windows(audio_dur, tail_s=tail), indent=2))
+        return
     skip_eq = "--skip-eq" in args
     args = [a for a in args if a != "--skip-eq"]
     if len(args) == 4 and args[0] == "master":
@@ -197,7 +279,9 @@ def main() -> None:
         print(json.dumps(result, indent=2))
         return
     print(
-        "Usage: python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav> [--skip-eq]",
+        "Usage:\n"
+        "  python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav> [--skip-eq]\n"
+        "  python3 audio_pipeline.py beats <audio_duration_s> [--tail 1.5]",
         file=sys.stderr,
     )
     sys.exit(2)

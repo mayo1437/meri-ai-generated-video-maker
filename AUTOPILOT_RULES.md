@@ -1,10 +1,10 @@
-# GeetaTalks Autopilot Rules
+# GeetaTalks Autopilot Rules (v3)
 
-Permanent production rules for every automated GeetaTalks YouTube Short on `mayo1437/meri-ai-generated-video-maker`, starting with the next pending shloka in `shlokas.json` (after `2.47`).
+Permanent production rules for every automated GeetaTalks YouTube Short on `mayo1437/meri-ai-generated-video-maker`.
 
 ---
 
-## 1. Environment & Setup (Every Fresh Container)
+## 1. Setup & Preflight (Every Fresh Container)
 
 1. Pull the latest `main` branch from `mayo1437/meri-ai-generated-video-maker`.
 2. **Cooldown check (`shlokas.json` → `last_scheduled_at`):**
@@ -13,105 +13,103 @@ Permanent production rules for every automated GeetaTalks YouTube Short on `mayo
      Skipping — cooldown active.
      ```
      and exit immediately without rendering or uploading.
-3. **OAuth token check:**
-   - Verify `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, and `YT_REFRESH_TOKEN` exist (never print secret values).
-   - Refresh the OAuth token against `https://oauth2.googleapis.com/token`.
-   - If DNS/network or authentication fails, **fail loudly** (non-zero exit) and do **NOT** render or mark anything done.
-4. **Dependencies check:**
-   - Ensure `ffmpeg`, `ffprobe`, `edge-tts`, `google-auth`, and `google-api-python-client` (plus `node`, `python3`, and Devanagari fonts) are installed before rendering. Run `./setup.sh` if any are missing.
-
-Run the automated preflight helper before every cycle:
+3. **Run `autopilot_preflight.py`:**
+   - Verifies `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, and `YT_REFRESH_TOKEN` refresh against `https://oauth2.googleapis.com/token` (never prints secret values).
+   - Verifies required dependencies: `ffmpeg`, `ffprobe`, `edge-tts`, `google-auth`, and `google-api-python-client`. Run `./setup.sh` if anything is missing.
+   - **Fail loudly** on network/DNS/auth errors — never render or mark `"done": true` if preflight fails.
 
 ```bash
 python3 autopilot_preflight.py
 ```
 
-*(Exits `0` after printing `"Skipping — cooldown active."` when cooldown blocks a run, or `0` with `"PREFLIGHT_OK"` + next shloka metadata when clear to render. Exits non-zero on token/network/dependency failure.)*
+---
+
+## 2. Natural Duration (NEVER Hardcode 60s!)
+
+- **NEVER** stretch narration, slow down speech, or pad dead air to hit 60 seconds.
+- Let the voiceover drive the video length naturally: tight, gripping, zero filler.
+- Target **natural storytelling length** (typically **28–55 seconds**), **strictly under 59.5 seconds** (NEVER exceed 60s).
+- Map all 5 visual story beats proportionally to the **actual audio duration**, plus only a **~1.5s gentle ending tail**:
+  - Beat 1: `0%–18%`
+  - Beat 2: `18%–38%`
+  - Beat 3: `38%–62%`
+  - Beat 4: `62%–82%`
+  - Beat 5: `82%–100%`
+  - Ending tail: `~1.5s` (total duration strictly `<= 59.5s`)
+
+Use the built-in helper to compute exact beat timings and frame counts at **35 fps**:
+
+```bash
+python3 audio_pipeline.py beats <audio_duration_s> --tail 1.5
+```
 
 ---
 
-## 2. Format, Length & Clean Branding
+## 3. Voice — Deep, Soothing, Weighty Wise Old Man
 
-- **Video format:** Vertical **1080×1920 (9:16)**, **24 fps**, H.264 `yuv420p`, **50–60 seconds** (target **~55–58s**) so every Short tells a complete, unhurried story with real emotional payoff.
-- **Signature style:** `"styles"` is permanently locked to `["impasto"]` in `shlokas.json`.
-- **No robotic verse codes on screen or in titles:**
-  - **DO NOT** display `BG 2.47`, `BG 2.20`, `Chapter 2, Verse 47`, or similar reference codes on screen or in YouTube titles.
-  - Keep internal IDs strictly inside `shlokas.json` to track progress.
-  - On screen, show only the poetic **Devanagari Sanskrit shloka** (with an optional tiny subtle `श्रीमद्भगवद्गीता` watermark) and clean emotional Hinglish captions.
-  - Write YouTube titles purely around the **story and emotion** (max 95 chars, ending with `#Shorts`), e.g.:
-    `Jab Himmat Toot Jaye | Shri Krishna Ki Seekh #Shorts`
+- **Voice lock (v3):**
+  - **REMOVE / FORBID** `hi-IN-SwaraNeural` (female).
+  - **ALWAYS** use **`hi-IN-MadhurNeural`** tuned as a **calm, deep, authoritative wise elder** — clear, weighty, soothing, and natural (NOT slow or dragging):
+    - `voice = "hi-IN-MadhurNeural"`
+    - `pitch = "-8Hz"` *(deeper, mature wise-man resonance)*
+    - `rate = "+2%"` *(crisp, natural speaking rhythm — NEVER `-10%`)*
+- **Broadcast-clean mastering chain** (implemented in `audio_pipeline.py`):
+  - Warm chest weight + crisp clarity + ZERO crackling/harshness:
+    ```
+    highpass=f=70,lowpass=f=8500,equalizer=f=150:t=q:w=1.0:g=2.5,equalizer=f=2800:t=q:w=1.2:g=1.5,equalizer=f=4500:t=q:w=1.8:g=-2.5,acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180
+    ```
+    plus a very subtle warm room tail (`aecho`).
+  - Keep deep tanpura / soft flute pad gently at **`-22 dB` below narration** so every word cuts through cleanly with weight.
+  - Master with `alimiter=limit=0.84:level=false` (true peak `<= -1.5 dBTP`).
+  - Normalize the final mix with two-pass `loudnorm` to **`-15.5 LUFS`**.
+
+---
+
+## 4. Scroll-Stopping Script & Clean Branding
+
+- **First 2.5 seconds = immediate hook:** bold relatable human question or truth — zero silent intro, zero slow fade-in.
+- **Source integrity:** Pull **ONLY the Sanskrit shloka** from `The_Bhagavad_Gita.pdf` / `shlokas.json`. Write **ALL Hinglish narration freshly** in short, punchy, soulful sentences that feel like a wise guru speaking straight to the viewer's heart.
+- **No verse codes anywhere on screen or in titles:**
+  - **DO NOT** display `BG 2.47`, `BG 2.20`, `Chapter 2`, or `Verse 20` on screen or in YouTube titles (keep internal IDs strictly inside `shlokas.json`).
+  - On screen, show only the poetic **Devanagari Sanskrit shloka** (optional subtle `श्रीमद्भगवद्गीता` watermark) and clean Hinglish captions.
+  - Keep titles purely emotional and curiosity-driven (max 95 chars, ending with `#Shorts`), e.g.:
+    `Jab Sab Khatam Lage | Shri Krishna Ki Seekh #Shorts`
   - Put clean hashtags in the YouTube description:
     `#BhagavadGita #ShriKrishna #GeetaTalks #Shorts #Spirituality #HindiMotivation`
 
 ---
 
-## 3. Visual Style — Cinematic 5-Scene Impasto Story with Divine Presence
+## 5. Visuals — Dynamic 5-Beat Impasto Story (1080×1920, 35 fps, `["impasto"]`)
 
-**No static single-backdrop videos.** Every Short must play like a painted mini-film using Lemo-Opuscar's Impasto Oil Painting engine (`styles/impasto/`), with **5 animated scenes**, continuous camera drift/zoom, shifting lighting, and rich palette-knife brushstroke transitions:
+- **Format:** Vertical **1080×1920 (9:16)**, **35 fps** *(for smoother camera drifts, particles, and text motion on mobile screens)*, H.264 `yuv420p`, style permanently locked to `["impasto"]` in `shlokas.json`.
+- **No static backdrops:** Continuous camera drift/push, drifting embers/lotus petals, shifting lighting, and palette-knife brushstroke transitions across 5 proportional story beats:
 
-| Scene | Time | Beat | Visual Direction |
+| Beat | Share of Audio | Stage | Visual Direction |
 | --- | --- | --- | --- |
-| **Scene 1** | `0–9s` | **The Struggle** | Relatable human moment of stress, fear, or confusion — shadowed silhouette bowing head, swirling storm clouds, heavy rain or dust at dusk. |
-| **Scene 2** | `9–21s` | **The Battlefield / Setting** | Build the atmosphere (vast Kurukshetra dawn mist, flickering oil lamps, silent Yamuna riverbank under moonlight, swirling cosmic void) as tension builds. |
-| **Scene 3** | `21–35s` | **Divine Presence** | Introduce **Lord Krishna** (and Arjuna where it fits the story) with deep reverence in luminous Impasto oil painting — glowing golden halo, peacock feather crown (*mor-pankh*), flowing *pitambar* saffron-gold robes, *bansuri* flute, grand golden chariot (*rath*) with white horses. Depict deities majestically using painterly chiaroscuro, radiant rim-light, 3/4 or back silhouettes, or glowing cosmic aura — **NO crude or distorted cartoon faces**. |
-| **Scene 4** | `35–48s` | **Shloka & Awakening** | Dramatic palette-knife sweep as divine golden rays / Sudarshan mandala / blooming lotus light parts the storm. Display the **Devanagari Sanskrit verse** cleanly inside safe margins (`140px` top, `320px` bottom, `90px` sides) using a proper Devanagari font (`Noto Serif Devanagari`). |
-| **Scene 5** | `48–58s` | **Peace & Resolution** | Calm, luminous payoff showing transformation — serene golden sunrise or moonlight, peaceful silhouette standing tall, floating lotus petals and soaring birds, closing with a warm 1-line Hinglish takeaway. |
+| **Beat 1** | `0%–18%` | **Hook / Struggle** | Dramatic shadowed human moment in dusk or storm. |
+| **Beat 2** | `18%–38%` | **Setting / Tension** | Kurukshetra mist, Yamuna moonlight, temple lamps, or cosmic void. |
+| **Beat 3** | `38%–62%` | **Divine Presence** | Majestic **Lord Krishna** (and Arjuna when fitting) — golden halo, *mor-pankh* crown, *pitambar* robes, *bansuri* flute, glowing golden *rath* — via painterly chiaroscuro, rim-light, 3/4 or back silhouettes (**NO crude cartoon faces**). |
+| **Beat 4** | `62%–82%` | **Shloka & Awakening** | Luminous golden sweep / Sudarshan mandala / lotus light parting the dark; crisp Devanagari Sanskrit verse inside safe margins (`140px` top, `320px` bottom, `90px` sides) using `Noto Serif Devanagari`. |
+| **Beat 5** | `82%–100%` | **Payoff & Stillness** | Serene sunrise/moonlight, confident silhouette standing tall, soaring birds, crisp 1-line Hinglish takeaway + `~1.5s` gentle ending tail. |
 
-### Palette & Composition Rotation (Avoid Repetitive Content)
+- **Palette & composition rotation:** Vary palette, lighting mood, and deity composition per shloka (Courage/Duty: Kurukshetra sunrise saffron-gold & bronze; Mind/Peace: Yamuna indigo-silver & peacock teal; Devotion/Cosmic Awe: crimson-gold & royal violet Vishwaroop glow; Balance/Stillness: emerald-ochre twilight & temple arch).
 
-Vary palette, lighting mood, and deity composition per shloka:
-
-- **Courage / Duty:** Kurukshetra sunrise, saffron-gold & bronze, Krishna–Arjuna chariot (*rath*).
-- **Mind / Peace:** Vrindavan moonlight, deep indigo-silver & peacock teal, Krishna with *bansuri* beside Yamuna.
-- **Devotion / Cosmic Awe:** Crimson-gold & royal violet Vishwaroop cosmic glow, radiant mandala rays & starfield.
-- **Balance / Stillness:** Emerald-ochre twilight, sacred temple arch, glowing lotus & warm golden aura.
-
-*(Note: On CPU-only SwiftShader containers, bake each scene's static palette-knife stroke plate once into offscreen WebGL2 colour+height FBOs, then composite moving camera, raking light, knife-faceted transitions, and live dynamic strokes every frame to maintain full impasto physics at practical render speed.)*
+*(Tip: On CPU-only SwiftShader containers, bake each scene's static palette-knife stroke plate once into offscreen WebGL2 colour+height FBOs, then composite moving camera, raking light, knife-faceted transitions, and live dynamic strokes at 35 fps.)*
 
 ---
 
-## 4. Script & Voice — Sweet, Soothing Female Storyteller
+## 6. QA, Upload & Commit
 
-- **Source integrity:** Pull **ONLY the original Sanskrit shloka** from `The_Bhagavad_Gita.pdf` / `shlokas.json`. Write **ALL Hindi/Hinglish storytelling freshly** in original words — warm, heartfelt narrative:
-  1. Relatable opening moment (*"Jab Arjun ka man dar se bhar gaya, tab Shri Krishna muskuraye aur bole..."*)
-  2. Natural reflective pause
-  3. Gentle shloka recitation & simple heartfelt meaning
-  4. Relatable real-life takeaway for today
-- **Voice lock:**
-  - **NEVER** use `hi-IN-MadhurNeural` (male).
-  - **ALWAYS** use the soft female voice **`hi-IN-SwaraNeural`** with:
-    - `rate="+5%"` *(natural, warm, engaging pace — not sluggish)*
-    - `pitch="-2Hz"`
-- **Audio processing & mastering** (implemented in `audio_pipeline.py`):
-  - Process narration before mixing to eliminate harshness/crackling:
-    ```
-    highpass=f=80,lowpass=f=6800,equalizer=f=220:t=q:w=1.2:g=1.5,equalizer=f=3500:t=q:w=1.5:g=-2.0
-    ```
-    plus a very subtle warm room tail (`aecho` / gentle early-reflection ambience).
-  - Keep soft tanpura / flute pad and gentle chimes **`-20 dB` below the narration** so the voice always stays silky, warm, and crisp.
-  - Apply `alimiter=limit=0.89` (true peak `<= -1.5 dBTP`).
-  - Normalize the final mix with two-pass `loudnorm` to **`-16 LUFS`** (NOT `-13.9 LUFS`).
-
----
-
-## 5. QA, Upload & Commit
-
-1. **Automated checks on the final MP4:**
-   - `ffprobe`: duration `50–60s`, `1080×1920`, H.264 `yuv420p`, `24 fps`, AAC stereo audio present.
+1. **Automated QA checks on the final MP4:**
+   - `ffprobe`: duration `<= 59.5s` (typical `28–55s` + `~1.5s` tail), `1080×1920`, **35 fps**, H.264 `yuv420p`, AAC stereo audio present.
    - `ffmpeg blackdetect`: zero unintended blank frames.
-   - `ffmpeg ebur128`: integrated loudness `≈ -16.0 LUFS`, true peak `<= -1.5 dBTP`.
+   - `ffmpeg ebur128`: integrated loudness near **`-15.5 LUFS`**, true peak **`<= -1.5 dBTP`**.
 2. **Visual QA contact sheet:**
-   - Generate and visually inspect an **8-frame contact sheet** spanning all 5 scenes.
-   - Verify: Lord Krishna / divine presence rendered respectfully, crisp Devanagari matras, zero `BG x.y` / `Chapter x` codes on screen, safe margins respected (`140px` top, `320px` bottom, `90px` sides).
-   - Fix issues and re-render if needed before uploading.
-3. **Upload & state update (3× Daily IST Posting Slots):**
-   - Daily posting slots in `Asia/Kolkata` (`+05:30`):
-     - **Morning:** `07:00` IST (`07:00 AM`)
-     - **Afternoon:** `13:00` IST (`1:00 PM`)
-     - **Evening:** `19:00` IST (`7:00 PM`)
-     - Then rolls to `07:00` IST the next day.
-   - Use `recommended_publish_at` from `autopilot_preflight.py` (or the shloka's pre-assigned `scheduled_slot_ist` if still in the future; otherwise the next upcoming `07:00`, `13:00`, or `19:00` IST slot).
-   - Upload via `python3 upload_youtube.py <video.mp4> "<title>" "<desc>" "<publish_at>"`.
-   - Update `shlokas.json` **only after upload succeeds**: mark `"done": true`, update `"last_style_index": 0`, and set `"last_scheduled_at": "<publish_at>"`.
+   - Generate and visually inspect an **8-frame contact sheet** spanning all 5 beats.
+   - Confirm: divine presence rendered respectfully, crisp Devanagari matras, zero verse codes (`BG x.y`, `Chapter x`, `Verse x`), safe margins (`140px` top, `320px` bottom, `90px` sides).
+   - Fix and re-render before uploading if any defect is found.
+3. **Upload & state update:**
+   - Upload via `python3 upload_youtube.py <video.mp4> "<title>" "<desc>" "<publish_at>"` scheduled for **`+90 min` IST (`+05:30`)** (`YYYY-MM-DDTHH:MM:00+05:30`). *(Note: `shlokas.json` also tracks suggested `07:00`/`13:00`/`19:00` IST slots for reference.)*
+   - Only after upload succeeds: mark `"done": true` and update `"last_scheduled_at"` in `shlokas.json`.
    - Commit and push **ONLY `shlokas.json`** to `origin/main` (never commit `.mp4` or temp files).
-   - If any step fails before upload completes, do **NOT** mark `"done": true`.
+   - Never mark `"done": true` if any step fails before upload completes.
