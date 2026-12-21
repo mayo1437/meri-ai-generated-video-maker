@@ -11,7 +11,7 @@ Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES
 | `AUTOPILOT_RULES.md` | Authoritative autopilot spec: cooldown, OAuth checks, clean branding, 5-scene Impasto story arc, `hi-IN-SwaraNeural` voice + `-16 LUFS` mastering, QA, and upload rules. |
 | `shlokas.json` | Locked style (`["impasto"]`), rotation state (`last_style_index`), `schedule_slots_ist` (`07:00`, `13:00`, `19:00`), `last_scheduled_at` cooldown timestamp, and all **701** Bhagavad Gita Sanskrit verses with internal IDs, rolling `scheduled_slot_ist`, and `done` flags (14 iconic verses first, then remaining verses in canonical order). |
 | `autopilot_preflight.py` | Runs `git pull`, enforces cooldown (`< 4.5h` ago or `<= 3h` future), validates OAuth token refresh against `oauth2.googleapis.com`, checks required dependencies, and prints the next pending shloka + recommended IST slot (`07:00`, `13:00`, or `19:00`). |
-| `audio_pipeline.py` | Generates narration via `hi-IN-SwaraNeural` (`rate="-10%"`, `pitch="-2Hz"`), applies warmth/de-harshness EQ + subtle room tail, mixes music bed at `-20 dB`, limits at `0.89`, and normalizes to `-16 LUFS` (`TP <= -1.5 dBTP`). |
+| `audio_pipeline.py` | Generates narration via `hi-IN-SwaraNeural` (`rate="+5%"`, `pitch="-2Hz"`), applies warmth/de-harshness EQ + subtle room tail, mixes music bed at `-20 dB`, limits at `0.89`, and normalizes to `-16 LUFS` (`TP <= -1.5 dBTP`). |
 | `upload_youtube.py` | CLI resumable uploader (`youtube.videos().insert` as `private` with scheduled `publishAt`). Refuses robotic verse codes (`BG x.y`, `Chapter x`) in titles. |
 | `setup.sh` | Checks `node`, `ffmpeg`, `ffprobe`, `python3`, installs Python dependencies (`google-auth`, `google-api-python-client`, `edge-tts`, `numpy`, `scipy`, `soundfile`, `pillow`), checks Devanagari fonts, and clones `lemo-opuscar` if missing. |
 | `PRIVACY.md` | Privacy policy for the GeetaTalks Google OAuth app (single-owner automation, no third-party data collected). |
@@ -27,7 +27,7 @@ Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES
    Pulls `main`, checks `last_scheduled_at` cooldown (skips if `< 4.5h` ago or `<= 3h` in the future), verifies OAuth refresh against `oauth2.googleapis.com` (fails loudly on DNS/network/auth errors), verifies `ffmpeg`, `ffprobe`, `edge-tts`, and `google-api-python-client`, and outputs the next shloka + `recommended_publish_at` (`07:00`, `13:00`, or `19:00` IST).
 2. **Script & Voice (`50–60s`, target `~55–58s`):**
    - Sanskrit shloka only (no copyrighted translations); original heartfelt Hindi/Hinglish narration.
-   - Voice: `hi-IN-SwaraNeural` (`rate="-10%"`, `pitch="-2Hz"`) — never `hi-IN-MadhurNeural`.
+   - Voice: `hi-IN-SwaraNeural` (`rate="+5%"`, `pitch="-2Hz"`) — never `hi-IN-MadhurNeural`.
    - EQ + subtle room tail, music bed `-20 dB` under voice, `alimiter=limit=0.89`, two-pass loudnorm **`-16 LUFS`**.
 3. **5-Scene Impasto Film (`1080×1920`, `24 fps`, H.264 `yuv420p`):**
    - Scene 1 (`0–9s`): The Struggle

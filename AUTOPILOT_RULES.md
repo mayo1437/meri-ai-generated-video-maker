@@ -80,7 +80,7 @@ Vary palette, lighting mood, and deity composition per shloka:
 - **Voice lock:**
   - **NEVER** use `hi-IN-MadhurNeural` (male).
   - **ALWAYS** use the soft female voice **`hi-IN-SwaraNeural`** with:
-    - `rate="-10%"`
+    - `rate="+5%"` *(natural, warm, engaging pace — not sluggish)*
     - `pitch="-2Hz"`
 - **Audio processing & mastering** (implemented in `audio_pipeline.py`):
   - Process narration before mixing to eliminate harshness/crackling:

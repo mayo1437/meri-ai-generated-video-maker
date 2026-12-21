@@ -2,7 +2,7 @@
 """GeetaTalks audio synthesis & mastering helper.
 
 Enforces the permanent GeetaTalks sound rules:
-- Soft female storyteller voice: `hi-IN-SwaraNeural` (rate="-10%", pitch="-2Hz").
+- Soft female storyteller voice: `hi-IN-SwaraNeural` (rate="+5%", pitch="-2Hz").
   Explicitly forbids `hi-IN-MadhurNeural`.
 - Warmth & de-harshness narration chain:
     highpass=f=80,lowpass=f=6800,
@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 VOICE_NAME = "hi-IN-SwaraNeural"
-VOICE_RATE = "-10%"
+VOICE_RATE = "+5%"
 VOICE_PITCH = "-2Hz"
 FORBIDDEN_VOICES = {"hi-IN-MadhurNeural"}
 
