@@ -127,7 +127,14 @@ def ensure_state_defaults(data: dict) -> dict:
         if done and item["status"] == "pending":
             item["status"] = "uploaded"
         item.setdefault("video_id", None)
-        item.setdefault("publish_at", item.get("scheduled_slot_ist"))
+        # Stale pre-assigned slots (Antigravity era: all 701 shlokas carry a
+        # scheduled_slot_ist from 2026-12-21) must NEVER be inherited as a
+        # publish time. Only claimed/uploaded items keep publish_at; pending
+        # items get a fresh slot from next_publish_slot() at claim time.
+        if item["status"] in ("claimed", "uploaded") or done:
+            item.setdefault("publish_at", item.get("scheduled_slot_ist"))
+        else:
+            item["publish_at"] = None
         item.setdefault("attempts", 0)
         item.setdefault("script_hash", None)
         item.setdefault("claimed_at", None)
@@ -160,7 +167,17 @@ def claim_next(data: dict, now: datetime | None = None,
     for item in data.get("shlokas", []):
         if item.get("status") == "claimed":
             return item
+    seen_ids = set()
     for item in data.get("shlokas", []):
+        # Dedupe guard: never pick done/uploaded/claimed, anything with a
+        # video_id already written back, or a duplicate id (repeat cause in
+        # the Antigravity era was state not persisting between runs).
+        iid = str(item.get("id"))
+        if iid in seen_ids:
+            continue
+        seen_ids.add(iid)
+        if item.get("video_id"):
+            continue
         if item.get("status") == "pending" and not item.get("done"):
             slot = next_publish_slot(now=now, existing_publish_ats=_existing_publish_ats(data))
             item["status"] = "claimed"
