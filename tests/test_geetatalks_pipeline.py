@@ -251,8 +251,11 @@ class TestUploadValidation(unittest.TestCase):
     def test_title_rules(self):
         self.assertEqual(up.validate_title("Jab Sab Khatam Lage #Shorts"),
                          "Jab Sab Khatam Lage #Shorts")
+        # SEO wording with adhyay+shloka words is allowed in titles.
+        self.assertEqual(
+            up.validate_title("Mann Kyun Nahi Rukta? | Geeta Adhyay 6 Shloka 35 #Shorts"),
+            "Mann Kyun Nahi Rukta? | Geeta Adhyay 6 Shloka 35 #Shorts")
         for bad in ("No hashtag ending", "BG 2.47 Seekh #Shorts",
-                    "Chapter 2 Seekh #Shorts", "Verse 20 Seekh #Shorts",
                     "Seekh 2.47 #Shorts", "x" * 90 + " #Shorts", ""):
             with self.assertRaises(up.ValidationError, msg=bad):
                 up.validate_title(bad)
@@ -272,6 +275,14 @@ class TestUploadValidation(unittest.TestCase):
         added = up.ensure_adhyay_in_description("Seekh", 18)
         self.assertIn("Geeta Adhyay 18", added)
         self.assertIn("GeetaAdhyay18", up.build_tags(18))
+        # SEO: shloka-level search phrases in description + tags.
+        seo = up.ensure_adhyay_in_description("Seekh", 6, 35)
+        self.assertIn("Bhagavad Gita Adhyay 6 Shloka 35", seo)
+        self.assertIn("अध्याय 6 श्लोक 35", seo)
+        self.assertIn("Chapter 6 Verse 35", seo)
+        tags = up.build_tags(6, 35)
+        self.assertIn("Bhagavad Gita Chapter 6 Verse 35", tags)
+        self.assertIn("Geeta Adhyay 6 Shlok 35", tags)
 
     def test_publish_at_must_be_future_and_tz_aware(self):
         now = datetime(2026, 12, 23, 0, 0, tzinfo=timezone.utc)

@@ -48,13 +48,20 @@ MAX_DURATION_S = 59.5
 EXPECTED_WIDTH, EXPECTED_HEIGHT = 1080, 1920
 ALLOWED_FPS = (24, 30)
 RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
-BASE_TAGS = ["BhagavadGita", "ShriKrishna", "GeetaTalks", "GeetaAdhyay",
-             "Geeta", "Shorts", "Spirituality", "HindiMotivation"]
+BASE_TAGS = ["Bhagavad Gita", "BhagavadGita", "Geeta", "Gita", "Shri Krishna",
+             "ShriKrishna", "Krishna Updesh", "GeetaTalks", "Geeta Adhyay",
+             "Gita Shloka", "Geeta Shlok", "Gita Saar", "Shloka Meaning Hindi",
+             "Shorts", "Spirituality", "Hindi Motivation", "Sanatan Dharma"]
+ADHYAY_NAMES = {1:"Arjuna Vishada Yoga",2:"Sankhya Yoga",3:"Karma Yoga",
+ 4:"Jnana Karma Sannyasa Yoga",5:"Karma Sannyasa Yoga",6:"Dhyana Yoga",
+ 7:"Jnana Vijnana Yoga",8:"Akshara Brahma Yoga",9:"Raja Vidya Raja Guhya Yoga",
+ 10:"Vibhuti Yoga",11:"Vishvarupa Darshana Yoga",12:"Bhakti Yoga",
+ 13:"Kshetra Kshetrajna Vibhaga Yoga",14:"Gunatraya Vibhaga Yoga",
+ 15:"Purushottama Yoga",16:"Daivasura Sampad Vibhaga Yoga",
+ 17:"Shraddhatraya Vibhaga Yoga",18:"Moksha Sannyasa Yoga"}
 ADHYAY_PATTERN = re.compile(r"\b(?:Geeta|Gita)\s+Adhyay\s+(\d{1,2})\b", re.IGNORECASE)
 FORBIDDEN_TITLE_PATTERNS = (
     re.compile(r"\bBG\s*\d+\.\d+\b", re.IGNORECASE),
-    re.compile(r"\bChapter\s+\d+\b", re.IGNORECASE),
-    re.compile(r"\bVerse\s+\d+\b", re.IGNORECASE),
     re.compile(r"\b(?:Geeta|Gita)\s+\d+\.\d+\b", re.IGNORECASE),
     re.compile(r"\b\d{1,2}\.\d{1,3}\b"),  # bare verse code like 2.47
 )
@@ -79,8 +86,7 @@ def validate_title(title: str) -> str:
         if pat.search(title):
             raise ValidationError(
                 f"Title contains a robotic verse code ({pat.pattern!r}): {title!r}. "
-                "Use a story/emotion title; put 'Geeta Adhyay N' in the "
-                "description and tags only.")
+                "Use hook + 'Geeta Adhyay N Shloka M' wording instead.")
     return title
 
 
@@ -94,17 +100,44 @@ def validate_adhyay(adhyay) -> int:
     return value
 
 
-def ensure_adhyay_in_description(description: str, adhyay: int) -> str:
+def validate_shloka(shloka) -> int | None:
+    if shloka is None:
+        return None
+    try:
+        value = int(shloka)
+    except (TypeError, ValueError):
+        raise ValidationError(f"Shloka must be a positive integer, got {shloka!r}.") from None
+    if str(shloka).strip() != str(value) or not (1 <= value <= 100):
+        raise ValidationError(f"Shloka must be 1-100, got {shloka!r}.")
+    return value
+
+
+def ensure_adhyay_in_description(description: str, adhyay: int,
+                                 shloka: int | None = None) -> str:
     """Ensure the description carries the CORRECT 'Geeta Adhyay N'.
 
     A wrong chapter number already present is corrected, not duplicated.
     """
     adhyay = validate_adhyay(adhyay)
-    label = f"Geeta Adhyay {adhyay}"
-    hashtags = f"#GeetaAdhyay #GeetaAdhyay{adhyay}"
+    shloka = validate_shloka(shloka)
+    label = f"Geeta Adhyay {adhyay}" + (f" Shloka {shloka}" if shloka else "")
+    hashtags = (f"#BhagavadGita #GeetaAdhyay{adhyay} #GitaShloka "
+                f"#KrishnaUpdesh #GitaSaar #ShriKrishna #GeetaTalks #Shorts")
     desc = (description or "").strip()
+    # SEO header: exact phrases people search, in English, Hinglish and
+    # Devanagari, in the first lines YouTube indexes hardest.
+    if shloka and "Bhagavad Gita Adhyay" not in desc:
+        name = ADHYAY_NAMES.get(adhyay, "")
+        header = (f"Bhagavad Gita Adhyay {adhyay} Shloka {shloka} | "
+                  f"Geeta Adhyay {adhyay} Shlok {shloka} Arth Hindi Mein | "
+                  f"Chapter {adhyay} Verse {shloka} Meaning\n"
+                  f"श्रीमद्भगवद्गीता अध्याय {adhyay} श्लोक {shloka} अर्थ | "
+                  f"{name} | श्रीकृष्ण उपदेश | गीता सार")
+        desc = f"{header}\n\n{desc}" if desc else header
     if ADHYAY_PATTERN.search(desc):
-        desc = ADHYAY_PATTERN.sub(label, desc)
+        desc = ADHYAY_PATTERN.sub(
+            lambda m: m.group(0) if int(m.group(1)) == adhyay
+            else f"Geeta Adhyay {adhyay}", desc)
         if f"#GeetaAdhyay{adhyay}" not in desc:
             desc = f"{desc}\n\n{hashtags}"
         return desc
@@ -113,11 +146,20 @@ def ensure_adhyay_in_description(description: str, adhyay: int) -> str:
     return f"{label} · {hashtags}"
 
 
-def build_tags(adhyay: int) -> list[str]:
+def build_tags(adhyay: int, shloka: int | None = None) -> list[str]:
     adhyay = validate_adhyay(adhyay)
+    shloka = validate_shloka(shloka)
     tags = list(BASE_TAGS)
-    for extra in (f"Geeta Adhyay {adhyay}", f"GeetaAdhyay{adhyay}",
-                  f"BhagavadGitaAdhyay{adhyay}"):
+    extras = [f"Geeta Adhyay {adhyay}", f"Gita Adhyay {adhyay}",
+              f"Bhagavad Gita Chapter {adhyay}", f"GeetaAdhyay{adhyay}"]
+    if shloka:
+        extras += [f"Bhagavad Gita Adhyay {adhyay} Shloka {shloka}",
+                   f"Geeta Adhyay {adhyay} Shlok {shloka}",
+                   f"Bhagavad Gita Chapter {adhyay} Verse {shloka}",
+                   f"Gita {adhyay}.{shloka}", f"Geeta {adhyay}.{shloka}",
+                   f"Bhagavad Gita {adhyay}.{shloka} meaning",
+                   f"Adhyay {adhyay} Shloka {shloka} arth"]
+    for extra in extras:
         if extra not in tags:
             tags.append(extra)
     return tags
@@ -201,13 +243,14 @@ def probe_video(video_path: str) -> dict:
 
 
 def build_request_body(title: str, description: str, publish_at: str,
-                       adhyay: int, now: datetime | None = None) -> dict:
+                       adhyay: int, now: datetime | None = None,
+                       shloka: int | None = None) -> dict:
     adhyay = validate_adhyay(adhyay)
     return {
         "snippet": {
             "title": validate_title(title),
-            "description": ensure_adhyay_in_description(description, adhyay),
-            "tags": build_tags(adhyay),
+            "description": ensure_adhyay_in_description(description, adhyay, shloka),
+            "tags": build_tags(adhyay, shloka),
             "categoryId": CATEGORY_ID,
             "defaultLanguage": "hi",
             "defaultAudioLanguage": "hi",
@@ -308,13 +351,13 @@ def build_youtube_client():
 
 def upload_video(video_path: str, title: str, description: str, publish_at: str,
                  adhyay: int, dry_run: bool = False, youtube=None,
-                 now: datetime | None = None) -> dict:
+                 now: datetime | None = None, shloka: int | None = None) -> dict:
     """Validate, then (unless dry_run) resumable-upload + verify.
 
     Returns {"dry_run": True, "body": ..., "probe": ...} for dry runs,
     otherwise the verify_upload() summary including video_id/url.
     """
-    body = build_request_body(title, description, publish_at, adhyay, now=now)
+    body = build_request_body(title, description, publish_at, adhyay, now=now, shloka=shloka)
     probe_summary = validate_video_probe(probe_video(video_path))
     if dry_run:
         return {"dry_run": True, "body": body, "probe": probe_summary,
@@ -347,13 +390,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("description")
     parser.add_argument("publish_at", help="Tz-aware ISO8601, e.g. 2026-12-23T07:00:00+05:30")
     parser.add_argument("--adhyay", required=True, help="Chapter number, integer 1-18")
+    parser.add_argument("--shloka", default=None, help="Shloka/verse number for SEO metadata")
     parser.add_argument("--dry-run", action="store_true",
                         help="Validate + print request body; no credentials, no upload.")
     args = parser.parse_args(argv)
     try:
         adhyay = validate_adhyay(args.adhyay)
         result = upload_video(args.video_path, args.title, args.description,
-                              args.publish_at, adhyay, dry_run=args.dry_run)
+                              args.publish_at, adhyay, dry_run=args.dry_run, shloka=args.shloka)
     except ValidationError as exc:
         print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
         return 2

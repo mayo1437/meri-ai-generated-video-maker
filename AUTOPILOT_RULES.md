@@ -165,15 +165,23 @@ pre-assigned slots, no other policy anywhere.
 
 ## 4. Branding
 
-- **No verse codes on screen or in titles** (`BG 2.47`, `Chapter 2`,
-  `Verse 20`, bare `2.47`): internal IDs stay in `shlokas.json`. On
+- **No robotic verse codes on screen** (`BG 2.47`, bare `2.47`). On
   screen: the Devanagari shloka, optionally `श्रीमद्भगवद्गीता` /
   `Geeta Adhyay N`, and clean Hindi captions.
-- Titles: emotional/story-driven, ≤ 95 chars, ending `#Shorts`.
-- **Always `Geeta Adhyay N`** (N = 1–18, validated) in the description
-  (`#GeetaAdhyay #GeetaAdhyayN #BhagavadGita #ShriKrishna #GeetaTalks
-  #Shorts #Spirituality #HindiMotivation`) and in tags. The uploader
-  corrects a wrong chapter number rather than duplicating it.
+- **SEO metadata (Lenal, 2026-12-23): adhyay + shloka MUST be in the
+  title, description and tags** so searchers find the exact verse.
+  Title formula: `<Hindi emotion hook> | Geeta Adhyay N Shloka M
+  #Shorts` (≤ 95 chars). Description first lines (auto-built by the
+  uploader): `Bhagavad Gita Adhyay N Shloka M | Geeta Adhyay N Shlok M
+  Arth Hindi Mein | Chapter N Verse M Meaning` + Devanagari
+  `श्रीमद्भगवद्गीता अध्याय N श्लोक M अर्थ | <chapter name> | श्रीकृष्ण
+  उपदेश | गीता सार`, then the Sanskrit shloka text, then 2-3 lines of
+  Hindi meaning with topic keywords people search (karma, mann ki
+  shanti, dukh, safalta, bhakti...), then hashtags. Tags cover spelling
+  variants people actually type: Geeta/Gita, Shloka/Shlok, Adhyay/
+  Chapter, Verse, `Gita N.M`, arth/meaning Hindi. Always pass
+  `--adhyay N --shloka M` to the uploader; it builds/corrects the SEO
+  header, hashtags and tags.
 - Hook in the first ~2.5 seconds: a relatable human question or truth.
   No silent intro, no slow fade-in.
 
