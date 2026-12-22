@@ -37,12 +37,12 @@ Full permanent production rules live in **[`AUTOPILOT_RULES.md`](AUTOPILOT_RULES
      - `38%–62%`: Divine Presence (majestic Lord Krishna / Arjuna via chiaroscuro & aura — no crude cartoon faces)
      - `62%–82%`: Shloka & Awakening (crisp Devanagari verse inside safe margins)
      - `82%–100%`: Payoff & Stillness (1-line Hinglish takeaway + `~1.5s` gentle tail)
-   - **Clean Branding:** No `BG x.y`, `Chapter x`, or `Verse x` codes on screen or in YouTube titles!
+   - **Clean Branding:** No `BG x.y`, `Chapter x`, or `Verse x` codes on screen or in YouTube titles. Always include **`Geeta Adhyay <N>`** (e.g., `Geeta Adhyay 2`) in the **caption/description** (`#GeetaAdhyay #GeetaAdhyay<N> ...`) and **keywords/tags** (`upload_youtube.py` adds `GeetaAdhyay`, `Geeta`, `Geeta Adhyay <N>`, `GeetaAdhyay<N>`, and `BhagavadGitaAdhyay<N>` automatically).
 4. **QA & Scheduled Upload (`+90 min` IST):**
    - Verify with `ffprobe` (`<= 59.5s`, `1080×1920`, `35 fps`, H.264 `yuv420p`, AAC audio), `blackdetect`, `ebur128` (`≈ -15.5 LUFS`, `<= -1.5 dBTP`), and inspect an 8-frame contact sheet spanning all 5 beats.
    - Upload via:
      ```bash
-     python3 upload_youtube.py <video_path> "<story_title #Shorts>" "<description>" "<YYYY-MM-DDTHH:MM:00+05:30>"
+     python3 upload_youtube.py <video_path> "<story_title #Shorts>" "<description_with_Geeta_Adhyay_N>" "<YYYY-MM-DDTHH:MM:00+05:30>" --adhyay <N>
      ```
    - Only after upload succeeds: mark `"done": true`, update `"last_scheduled_at"`, and push **only `shlokas.json`** to `origin/main`.
 

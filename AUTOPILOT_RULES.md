@@ -69,13 +69,14 @@ python3 audio_pipeline.py beats <audio_duration_s> --tail 1.5
 
 - **First 2.5 seconds = immediate hook:** bold relatable human question or truth — zero silent intro, zero slow fade-in.
 - **Source integrity:** Pull **ONLY the Sanskrit shloka** from `The_Bhagavad_Gita.pdf` / `shlokas.json`. Write **ALL Hinglish narration freshly** in short, punchy, soulful sentences that feel like a wise guru speaking straight to the viewer's heart.
-- **No verse codes anywhere on screen or in titles:**
+- **No robotic verse codes on screen or in titles — use `Geeta Adhyay <N>` in captions & keywords:**
   - **DO NOT** display `BG 2.47`, `BG 2.20`, `Chapter 2`, or `Verse 20` on screen or in YouTube titles (keep internal IDs strictly inside `shlokas.json`).
-  - On screen, show only the poetic **Devanagari Sanskrit shloka** (optional subtle `श्रीमद्भगवद्गीता` watermark) and clean Hinglish captions.
-  - Keep titles purely emotional and curiosity-driven (max 95 chars, ending with `#Shorts`), e.g.:
+  - On screen, show only the poetic **Devanagari Sanskrit shloka** (optional subtle `श्रीमद्भगवद्गीता` / `Geeta Adhyay <N>` caption) and clean Hinglish captions.
+  - Keep YouTube titles purely emotional and curiosity-driven (max 95 chars, ending with `#Shorts`), e.g.:
     `Jab Sab Khatam Lage | Shri Krishna Ki Seekh #Shorts`
-  - Put clean hashtags in the YouTube description:
-    `#BhagavadGita #ShriKrishna #GeetaTalks #Shorts #Spirituality #HindiMotivation`
+  - **Always include `Geeta Adhyay <N>`** (e.g., `Geeta Adhyay 2`, `Geeta Adhyay 18`) in:
+    - **Caption / Description** (e.g., `Geeta Adhyay 2` + `#GeetaAdhyay #GeetaAdhyay2 #BhagavadGita #ShriKrishna #GeetaTalks #Shorts #Spirituality #HindiMotivation`).
+    - **YouTube Keywords / Tags:** `upload_youtube.py` automatically includes `GeetaAdhyay`, `Geeta`, `Geeta Adhyay <N>`, `GeetaAdhyay<N>`, and `BhagavadGitaAdhyay<N>` (detected from the description or passed via `--adhyay <N>`).
 
 ---
 

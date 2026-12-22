@@ -212,6 +212,7 @@ def main() -> None:
         if assigned_dt.astimezone(timezone.utc) >= datetime.now(timezone.utc):
             recommended_slot = next_item["scheduled_slot_ist"]
 
+    chapter = next_item["chapter"]
     print(
         json.dumps(
             {
@@ -220,6 +221,11 @@ def main() -> None:
                 "remaining_count": len(remaining),
                 "schedule_slots_ist": data.get("schedule_slots_ist") or ["07:00", "13:00", "19:00"],
                 "recommended_publish_at": recommended_slot,
+                "adhyay_label": f"Geeta Adhyay {chapter}",
+                "adhyay_hashtags": (
+                    f"#GeetaAdhyay #GeetaAdhyay{chapter} "
+                    "#BhagavadGita #ShriKrishna #GeetaTalks #Shorts #Spirituality #HindiMotivation"
+                ),
                 "next_shloka": next_item,
                 "last_scheduled_at": data.get("last_scheduled_at"),
             },
