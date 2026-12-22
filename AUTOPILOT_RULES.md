@@ -1,4 +1,4 @@
-# GeetaTalks Rules (v4)
+# GeetaTalks Rules (v5)
 
 Permanent production rules for every GeetaTalks YouTube Short in
 `mayo1437/meri-ai-generated-video-maker`. GeetaTalks exists to genuinely
@@ -8,6 +8,50 @@ more than upload volume.** A skipped slot is always better than a bad film.
 This is a *directed* workflow, not an autopilot content mill. Every film
 is treated, style-framed, QA'd twice with a fix round, and **approved by
 a human before any upload**.
+
+## 0. Agreed production standard (v5, Suhani 2026-12-23)
+
+Locked after the v1 sample was rejected (echoing audio, static/boring
+animation, fixed Krishna) and the 15s audio proof was approved
+("Perfectttttt"):
+
+- **Source of truth for style/technique:** the ORIGINAL upstream
+  `lemomo-ai/lemo-opuscar` (gallery: https://lemomo-ai.github.io/lemo-opuscar/),
+  studied fresh — not this fork's leftovers. Read the chosen style's
+  upstream `STYLE.md`/`DEMO.md` + core toolkit and follow its actual
+  engine/technique. Never copy a demo's story/shots.
+- **GeetaTalks style: Shadow Puppetry** (with gilded/gold accents).
+  Jointed leather puppets behind a lit cloth (Tholu Bommalata resonance):
+  Krishna/Arjun walk, gesture, raise the bansuri — articulated acting in
+  every shot, constant engaging motion, interactive-feeling moments
+  (direct-address hook, transformations, gentle comment-prompt ending).
+- **Reverence is a QA criterion.** Krishna is divine: graceful
+  proportions, serene refined profile, slow majestic movement (no puppet
+  wobble/jerkiness for him), elegant mor-pankh, bansuri held gracefully,
+  golden halo/light, deep blue tone. Arjun a noble warrior. Characters
+  must NEVER look funny, cartoonish or sloppy; inspect frames visually
+  for dignity at thumbnail size and fix until they read divine/noble.
+- **Voice:** premium built-in Hindi old-man voice (gentle gravelly /
+  deep calm), replicating ElevenLabs quality ourselves. **NOT ElevenLabs**
+  (too expensive, ~10k credits/month; no connection needed). Clean,
+  dry, close, soothing with weight — **zero echo/reverb/aura** (v1's
+  generated stereo reverb IR was the echo bug; never again).
+- **Narration:** continuous flow, **no long pauses** — internal gaps
+  tightened to ~0.2s, no dramatic near-silences; silencedetect gate:
+  no silence > 0.4s at -35 dB in the final mix.
+- **BGM:** composed to the scene arc (rain/wind tension -> Krishna light
+  -> calm resolve), tanpura/bansuri/soft bells, continuous with no gaps,
+  sidechain-ducked ~8-10 dB under the voice, never masking it.
+- **Format:** 1080x1920, smooth **30 fps** (good fps, not forced 60),
+  -14 LUFS, TP <= -1.5 dBTP.
+- **QA gates:** motion-per-second frame-diff (no static seconds),
+  silence-gap check, loudness/true-peak, ASR transcript match, visual
+  inspection incl. reverence/dignity. Prove with style frames / short
+  proof before full render when direction changes.
+- **Automation:** Google Sheets hook-approval (section 6); Suhani
+  approves hooks, scheduled runner renders/posts to YouTube + Instagram
+  with caption/hashtags, she checks analytics manually. **Human approval
+  before any upload or merge, always.**
 
 ---
 
@@ -56,31 +100,32 @@ pre-assigned slots, no other policy anywhere.
    demo code. Structures serve the shloka's meaning; never bend the
    verse to fit a template.
 2. **Style frames.** Render style frames/model sheet with the real
-   drawing code (impasto) and check them against the treatment before
+   drawing code (Shadow Puppetry, per section 0) and check them against the treatment before
    full production.
 3. **Fresh narration.** Pull only the Sanskrit shloka from the source
    text. Write all Hindi narration **freshly, in Devanagari**, short
    reverent sentences — never copied translations, never reused scripts
    (`script_hash` in state guards against repeats).
-4. **Voice.** `hi-IN-MadhurNeural` — an old man's soothing, weighty
-   voice (`pitch="-8Hz"`, `rate="+2%"`). `hi-IN-SwaraNeural` is forbidden.
-   Synthesise per line, raw, via
-   `python3 audio_pipeline.py tts lines.txt <film>/audio`.
+4. **Voice.** Premium built-in Hindi old-man voice (gentle gravelly /
+   deep calm), dry and clean, no echo/reverb, continuous narration with
+   gaps tightened to ~0.2s (section 0). NOT ElevenLabs. Madhur/Swara
+   edge-tts voices are superseded for GeetaTalks narration.
 5. **Semantic timings.** Beats and captions anchor to actual per-line
    durations + pauses (`timings.json`), never proportional percentages.
 6. **ASR check.** Transcribe the narration (faster-whisper) and diff
    against the script; fix mispronunciations before animating to it.
-7. **Film.** 1080×1920, **24 fps**, H.264 `yuv420p`, impasto, continuous
-   motion, respectful divine presence (chiaroscuro/rim-light/silhouette,
-   no crude cartoon faces), Devanagari shloka inside safe margins
+7. **Film.** 1080×1920, **30 fps**, H.264 `yuv420p`, Shadow Puppetry
+   (upstream lemo-opuscar technique), continuous articulated motion in
+   every shot, dignified divine presence (section 0 reverence QA, no
+   funny/cartoonish/sloppy characters), Devanagari shloka inside safe margins
    (140px top, 320px bottom, 90px sides) in Noto Serif Devanagari.
    Natural duration only: typically 28–55s, **strictly ≤ 59.5s**, ~1.5s
    gentle tail. Never stretch speech or pad dead air to hit 60s.
-8. **Master audio once.** `python3 audio_pipeline.py master` — gentle
-   EQ/compression once, bed looped/trimmed/faded/ducked and gain-clamped
-   ~22 dB under the voice, two-pass loudnorm **last** to **−14 LUFS,
-   TP ≤ −1.5 dBTP**, asserted. No aecho, no 8.5 kHz lowpass, no limiter
-   after loudnorm.
+8. **Master audio once.** Situational BGM composed to the scene arc,
+   continuous, sidechain-ducked under the dry voice; two-pass loudnorm
+   **last** to **−14 LUFS, TP ≤ −1.5 dBTP**, asserted. No reverb/echo/
+   aura, no aecho, no 8.5 kHz lowpass, no limiter after loudnorm.
+   Silencedetect: no silence > 0.4s at -35 dB.
 9. **QA round 1.** `python3 geetatalks_qa.py film.mp4 --contact-sheet
    sheet.jpg` (ffprobe/blackdetect/ebur128) **and** visually inspect the
    contact sheet: reverence, Devanagari matras, margins, no verse codes.
@@ -120,23 +165,24 @@ pre-assigned slots, no other policy anywhere.
 | Thing | Rule |
 | --- | --- |
 | Duration | ≤ 59.5s total incl. tail |
-| Format | 1080×1920, 24 fps, H.264 yuv420p, AAC stereo |
+| Format | 1080×1920, 30 fps, H.264 yuv420p, AAC stereo |
 | Loudness | −14 LUFS ± 0.5, TP ≤ −1.5 dBTP (asserted) |
-| Voice | hi-IN-MadhurNeural only, fresh Devanagari script |
+| Voice | premium built-in Hindi old-man voice, dry/no echo, continuous no long pauses, fresh Devanagari script; NOT ElevenLabs |
 | Scheduling | next 07/13/19 IST slot, ≥90 min ahead, ≥4.5h spacing |
 | Upload | human approval first; verify after; then mark state |
 | Cadence | quality over volume; skip a slot rather than ship defects |
 
-## 6. Sheets-driven automation (design; not yet connected)
+## 6. Sheets-driven automation
 
 Target operating model (Suhani, 2026-12-23): hooks are approved in a
 Google Sheet, a scheduled runner picks up approved hooks, renders
 automatically, posts to connected YouTube + Instagram with
 caption/hashtags, and Suhani only checks analytics manually.
-**Status: Google Sheets and Instagram are NOT connected yet (checked
-2026-12-23). YouTube upload uses per-channel OAuth secrets via
-`upload_youtube.py`. Nothing posts until the sample film is approved
-and each connector is connected and verified.**
+**Status: Google Sheets CONNECTED 2026-12-23; "4-Channel Hooks —
+Approval Sheet" created (20 starter hooks + numbered VS list).
+Instagram not yet connected. YouTube upload uses per-channel OAuth
+secrets via `upload_youtube.py`. Nothing posts until the film is
+approved by Suhani and each connector is verified.**
 
 ### Hook-approval sheet schema (one row per video)
 
