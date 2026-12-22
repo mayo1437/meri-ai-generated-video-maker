@@ -1,31 +1,35 @@
 #!/usr/bin/env python3
-"""GeetaTalks v3 audio synthesis, mastering & natural-duration helper.
+"""GeetaTalks v4 audio: fresh Hindi TTS, semantic timings, single mastering pass.
 
-Enforces the permanent GeetaTalks v3 rules:
-- Deep, soothing, weighty wise-elder voice: `hi-IN-MadhurNeural`
-  (`pitch="-8Hz"`, `rate="+2%"`). Replaces and forbids `hi-IN-SwaraNeural`.
-- Broadcast-clean narration chain (warm chest weight + clarity + subtle room tail):
-    highpass=f=70,lowpass=f=8500,
-    equalizer=f=150:t=q:w=1.0:g=2.5,
-    equalizer=f=2800:t=q:w=1.2:g=1.5,
-    equalizer=f=4500:t=q:w=1.8:g=-2.5,
-    acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180
-  plus a very subtle warm room tail (`aecho`).
-- Deep tanpura / soft flute pad kept `-22 dB` below narration.
-- True-peak limiter `alimiter=limit=0.84:level=false` (true peak <= -1.5 dBTP)
-  and two-pass FFmpeg loudnorm to **-15.5 LUFS**.
-- Natural voice-driven duration (typical 28–55s, strictly <= 59.5s — NEVER pad
-  dead air or stretch speech to hit 60s), with 5 proportional visual beats
-  (`0%–18%`, `18%–38%`, `38%–62%`, `62%–82%`, `82%–100%`) + ~1.5s gentle tail.
-- Output frame rate constant: `TARGET_FPS = 35`.
+Design rules (see AUTOPILOT_RULES.md v4):
+- Voice: hi-IN-MadhurNeural, an old man's soothing, weighty Hindi voice.
+  hi-IN-SwaraNeural is forbidden.
+- TTS lines are synthesised RAW (no EQ/compression/echo baked in per line).
+  All processing happens exactly once, in master_mix().
+- Mastering chain: gentle EQ + light compression on narration only,
+  music bed looped/trimmed to narration + tail, faded in/out, ducked under
+  the voice (sidechain), bed gain clamped, then two-pass loudnorm LAST to
+  -14 LUFS / TP <= -1.5 dBTP. Nothing (no limiter) runs after loudnorm.
+  The measured output is asserted; out-of-tolerance fails loudly.
+- No aecho, no 8.5 kHz lowpass (both dulled the voice in v3).
+- Timings are semantic: derived from actual per-line durations + pauses,
+  never from proportional percentages of total duration.
 
-CLI usage:
-    python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav> [--skip-eq]
-    python3 audio_pipeline.py beats <audio_duration_s> [--tail 1.5]
+CLI:
+    python3 audio_pipeline.py tts <lines.txt> <out_dir> [--pause 0.45]
+    python3 audio_pipeline.py master <narration.wav> <bed.wav> <out.wav> [--tail 1.5]
+    python3 audio_pipeline.py timings <dur_s> [<dur_s> ...] [--pause 0.45] [--tail 1.5]
+
+Pure helpers import without edge_tts installed; edge_tts is imported lazily
+inside the synthesis functions only.
 """
 
+from __future__ import annotations
+
+import argparse
 import asyncio
 import json
+import math
 import os
 import re
 import subprocess
@@ -36,140 +40,212 @@ VOICE_RATE = "+2%"
 VOICE_PITCH = "-8Hz"
 FORBIDDEN_VOICES = {"hi-IN-SwaraNeural"}
 
+# Gentle, single-pass narration chain. Applied ONCE, in master_mix only.
 NARRATION_EQ_FILTER = (
     "highpass=f=70,"
-    "lowpass=f=8500,"
-    "equalizer=f=150:t=q:w=1.0:g=2.5,"
-    "equalizer=f=2800:t=q:w=1.2:g=1.5,"
-    "equalizer=f=4500:t=q:w=1.8:g=-2.5,"
-    "acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180,"
-    "aecho=0.8:0.88:28|44:0.06|0.04"
+    "equalizer=f=150:t=q:w=1.0:g=1.5,"
+    "equalizer=f=3000:t=q:w=1.2:g=1.0,"
+    "acompressor=threshold=-20dB:ratio=2:attack=20:release=200"
 )
 
 MUSIC_BELOW_VOICE_DB = -22.0
-LIMITER_FILTER = "alimiter=limit=0.84:level=false"
-TARGET_LUFS = -15.5
+BED_GAIN_MIN_DB = -30.0   # clamp: a quiet bed is never boosted into audibility artefacts
+BED_GAIN_MAX_DB = 6.0     # clamp: a loud bed is always pulled down to target
+TARGET_LUFS = -14.0
 TARGET_TP = -1.5
+LUFS_TOLERANCE = 0.5
+TP_TOLERANCE = 0.05       # measurement rounding only; spec is TP <= -1.5 dBTP
 SAMPLE_RATE = 48000
 
-# Video timing & natural duration rules (v3)
-TARGET_FPS = 35
+TARGET_FPS = 24
 TYPICAL_MIN_DURATION_S = 28.0
 TYPICAL_MAX_DURATION_S = 55.0
 MAX_DURATION_S = 59.5
 ENDING_TAIL_S = 1.5
+DEFAULT_PAUSE_S = 0.45
 
-BEAT_PROPORTIONS = (
-    ("hook_struggle", 0.00, 0.18),
-    ("setting_tension", 0.18, 0.38),
-    ("divine_presence", 0.38, 0.62),
-    ("shloka_awakening", 0.62, 0.82),
-    ("payoff_stillness", 0.82, 1.00),
-)
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 
+
+# ---------------------------------------------------------------- pure helpers
 
 def validate_voice(voice: str) -> str:
     if voice in FORBIDDEN_VOICES or voice != VOICE_NAME:
         raise ValueError(
-            f"Voice '{voice}' is forbidden by GeetaTalks v3 rules. "
-            f"Always use '{VOICE_NAME}' (pitch={VOICE_PITCH}, rate={VOICE_RATE})."
+            f"Voice {voice!r} is forbidden by GeetaTalks v4 rules. "
+            f"Always use {VOICE_NAME!r} (pitch={VOICE_PITCH}, rate={VOICE_RATE})."
         )
     return voice
 
 
-def validate_duration(duration_s: float) -> float:
-    """Enforce natural duration strictly <= 59.5s (never exceed 60s)."""
+def validate_duration(duration_s: float, *, what: str = "Duration") -> float:
     dur = float(duration_s)
-    if dur <= 0:
-        raise ValueError(f"Duration must be positive, got {dur:.2f}s.")
+    if not math.isfinite(dur) or dur <= 0:
+        raise ValueError(f"{what} must be positive, got {duration_s!r}.")
     if dur > MAX_DURATION_S:
         raise ValueError(
-            f"Duration {dur:.2f}s exceeds GeetaTalks v3 hard limit of {MAX_DURATION_S:.1f}s. "
-            "Tighten the script naturally — never exceed 60s."
+            f"{what} {dur:.2f}s exceeds the {MAX_DURATION_S:.1f}s hard limit. "
+            "Tighten the script naturally; never stretch speech or pad dead air."
         )
     return dur
 
 
-def compute_beat_windows(audio_duration_s: float, tail_s: float = ENDING_TAIL_S) -> dict:
-    """Map the 5 visual story beats proportionally to actual narration duration + gentle tail."""
-    audio_dur = validate_duration(audio_duration_s)
+def parse_lines_text(text: str) -> list[str]:
+    """Parse a narration lines file: one Devanagari line per row.
+
+    Blank rows and rows starting with '#' are ignored. Every spoken line
+    must contain Devanagari; romanised Hindi is rejected so pronunciation
+    stays correct and on-screen captions match what is spoken.
+    """
+    lines: list[str] = []
+    for lineno, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not _DEVANAGARI.search(line):
+            raise ValueError(
+                f"Line {lineno} has no Devanagari: {line!r}. "
+                "Write narration lines in Devanagari script."
+            )
+        lines.append(line)
+    if not lines:
+        raise ValueError("No narration lines found (file empty or all comments).")
+    return lines
+
+
+def semantic_line_timings(
+    durations_s: list[float],
+    texts: list[str] | None = None,
+    pause_s: float = DEFAULT_PAUSE_S,
+    tail_s: float = ENDING_TAIL_S,
+) -> dict:
+    """Build semantic (meaning-based) timings from real per-line durations.
+
+    Each visual beat/caption is anchored to the line it illustrates:
+    start/end come from measured speech + the pause after the line,
+    never from a percentage of the total.
+    """
+    if not durations_s:
+        raise ValueError("durations_s must not be empty.")
+    if texts is not None and len(texts) != len(durations_s):
+        raise ValueError("texts and durations_s must have the same length.")
+    pause = max(0.0, float(pause_s))
     tail = max(0.0, float(tail_s))
-    total_dur = audio_dur + tail
-    if total_dur > MAX_DURATION_S:
-        raise ValueError(
-            f"Total duration {total_dur:.2f}s (audio {audio_dur:.2f}s + tail {tail:.2f}s) "
-            f"exceeds GeetaTalks v3 hard limit of {MAX_DURATION_S:.1f}s."
-        )
-    beats = []
-    for name, p0, p1 in BEAT_PROPORTIONS:
-        start = round(audio_dur * p0, 3)
-        end = round(audio_dur * p1, 3)
-        beats.append(
-            {
-                "beat": name,
-                "start_s": start,
-                "end_s": end,
-                "duration_s": round(end - start, 3),
-                "pct_range": f"{int(p0 * 100)}%–{int(p1 * 100)}%",
-            }
-        )
+    lines = []
+    cursor = 0.0
+    for i, dur in enumerate(durations_s):
+        dur = float(dur)
+        if dur <= 0:
+            raise ValueError(f"Line {i + 1} duration must be positive, got {dur}.")
+        start = cursor
+        end = start + dur
+        is_last = i == len(durations_s) - 1
+        pause_after = 0.0 if is_last else pause
+        entry = {
+            "index": i + 1,
+            "start_s": round(start, 3),
+            "end_s": round(end, 3),
+            "duration_s": round(dur, 3),
+            "pause_after_s": round(pause_after, 3),
+            "start_frame": int(round(start * TARGET_FPS)),
+            "end_frame": int(round(end * TARGET_FPS)),
+        }
+        if texts is not None:
+            entry["text"] = texts[i]
+        lines.append(entry)
+        cursor = end + pause_after
+    narration_s = cursor
+    total_s = narration_s + tail
+    validate_duration(total_s, what="Total duration (narration + tail)")
     return {
-        "audio_duration_s": round(audio_dur, 3),
-        "ending_tail_s": round(tail, 3),
-        "total_duration_s": round(total_dur, 3),
         "fps": TARGET_FPS,
-        "total_frames": int(round(total_dur * TARGET_FPS)),
-        "within_typical_range": TYPICAL_MIN_DURATION_S <= audio_dur <= TYPICAL_MAX_DURATION_S,
-        "beats": beats,
+        "pause_s": pause,
+        "ending_tail_s": tail,
+        "narration_duration_s": round(narration_s, 3),
+        "total_duration_s": round(total_s, 3),
+        "total_frames": int(round(total_s * TARGET_FPS)),
+        "within_typical_range": TYPICAL_MIN_DURATION_S <= narration_s <= TYPICAL_MAX_DURATION_S,
+        "lines": lines,
     }
 
 
-async def _synth_async(text: str, mp3_path: str, voice: str, rate: str, pitch: str) -> None:
-    import edge_tts
-
-    comm = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-    await comm.save(mp3_path)
+def clamp_bed_gain_db(raw_gain_db: float) -> float:
+    """Clamp bed gain so RMS matching can never run away in either direction."""
+    return max(BED_GAIN_MIN_DB, min(BED_GAIN_MAX_DB, float(raw_gain_db)))
 
 
-def synthesize_narration_line(
-    text: str,
-    out_wav: str,
-    voice: str = VOICE_NAME,
-    rate: str = VOICE_RATE,
-    pitch: str = VOICE_PITCH,
-) -> str:
-    """Synthesize a single line via hi-IN-MadhurNeural and apply v3 broadcast EQ + room tail."""
-    validate_voice(voice)
-    mp3_path = os.path.splitext(out_wav)[0] + ".raw.mp3"
-    asyncio.run(_synth_async(text, mp3_path, voice, rate, pitch))
-    subprocess.run(
-        [
-            "ffmpeg", "-y",
-            "-i", mp3_path,
-            "-af", NARRATION_EQ_FILTER,
-            "-ar", str(SAMPLE_RATE),
-            "-ac", "2",
-            "-c:a", "pcm_s16le",
-            "-loglevel", "error",
-            out_wav,
-        ],
-        check=True,
+def bed_gain_db(voice_rms_db: float, bed_rms_db: float,
+                below_voice_db: float = MUSIC_BELOW_VOICE_DB) -> float:
+    return clamp_bed_gain_db((voice_rms_db + below_voice_db) - bed_rms_db)
+
+
+def build_master_filter(total_s: float, bed_gain: float,
+                        fade_in_s: float = 0.8, fade_out_s: float = 1.5) -> str:
+    """Filter graph for the single mastering pass (before loudnorm).
+
+    Narration: gentle EQ/compression once, padded to total duration.
+    Bed (input looped by the caller): trimmed to total, gain-clamped,
+    faded in/out, sidechain-ducked under the narration.
+    A peak limiter tames the summed mix BEFORE loudnorm; loudnorm is last.
+    """
+    total_s = float(total_s)
+    fade_out_start = max(0.0, total_s - fade_out_s)
+    return (
+        f"[0:a]{NARRATION_EQ_FILTER},apad=whole_dur={total_s:.3f},"
+        f"atrim=0:{total_s:.3f},asplit=2[v][vkey];"
+        f"[1:a]atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS,"
+        f"volume={bed_gain:.2f}dB,"
+        f"afade=t=in:st=0:d={fade_in_s:.3f},"
+        f"afade=t=out:st={fade_out_start:.3f}:d={fade_out_s:.3f}[bed];"
+        f"[bed][vkey]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=300[ducked];"
+        f"[v][ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+        f"alimiter=limit=0.89:level=false[pre]"
     )
-    if os.path.exists(mp3_path):
-        os.remove(mp3_path)
-    return out_wav
 
 
-def _measure_rms_db(wav_path: str) -> float:
+def parse_loudnorm_json(stderr_text: str) -> dict:
+    """Extract the loudnorm JSON block from ffmpeg stderr."""
+    matches = re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", stderr_text, flags=re.S)
+    if not matches:
+        matches = re.findall(r"\{[^{}]*\"output_i\"[^{}]*\}", stderr_text, flags=re.S)
+    if not matches:
+        raise RuntimeError("Failed to parse loudnorm JSON stats from ffmpeg output.")
+    return json.loads(matches[-1])
+
+
+def assert_loudness(measured_i: float, measured_tp: float,
+                    target_lufs: float = TARGET_LUFS, target_tp: float = TARGET_TP) -> None:
+    """Fail loudly if the final master is out of tolerance. No silent passes."""
+    if abs(float(measured_i) - target_lufs) > LUFS_TOLERANCE:
+        raise RuntimeError(
+            f"Master loudness {measured_i:.2f} LUFS is outside "
+            f"{target_lufs:.1f} +/- {LUFS_TOLERANCE:.1f} LUFS. Re-master; do not upload."
+        )
+    if float(measured_tp) > target_tp + TP_TOLERANCE:
+        raise RuntimeError(
+            f"Master true peak {measured_tp:.2f} dBTP exceeds {target_tp:.1f} dBTP. "
+            "Re-master; do not upload."
+        )
+
+
+# ---------------------------------------------------------------- ffmpeg utils
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, check=True)
+
+
+def probe_duration_s(path: str) -> float:
+    proc = _run([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "json", path,
+    ])
+    return float(json.loads(proc.stdout)["format"]["duration"])
+
+
+def _measure_rms_db(path: str) -> float:
     proc = subprocess.run(
-        [
-            "ffmpeg", "-i", wav_path,
-            "-af", "astats=metadata=1:reset=0",
-            "-f", "null", "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
+        ["ffmpeg", "-i", path, "-af", "astats=metadata=1:reset=0", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
     )
     matches = re.findall(r"RMS level dB:\s*(-?\d+(?:\.\d+)?|-inf)", proc.stderr)
     if not matches or matches[-1] == "-inf":
@@ -177,115 +253,202 @@ def _measure_rms_db(wav_path: str) -> float:
     return float(matches[-1])
 
 
-def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str, apply_eq: bool = True) -> dict:
-    """Mix narration + music bed (-22 dB below voice), limit at 0.84, loudnorm to -15.5 LUFS."""
+# ---------------------------------------------------------------- TTS
+
+async def _synth_async(text: str, mp3_path: str, voice: str, rate: str, pitch: str) -> None:
+    import edge_tts  # lazy: pure helpers must import without edge_tts installed
+
+    await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(mp3_path)
+
+
+def synthesize_narration_line(text: str, out_wav: str, voice: str = VOICE_NAME,
+                              rate: str = VOICE_RATE, pitch: str = VOICE_PITCH) -> str:
+    """Synthesise one line RAW (no EQ/echo/compression baked in).
+
+    Processing happens once, later, in master_mix().
+    """
+    validate_voice(voice)
+    if not _DEVANAGARI.search(text):
+        raise ValueError(f"Narration line has no Devanagari: {text!r}")
+    os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
+    mp3_path = os.path.splitext(out_wav)[0] + ".raw.mp3"
+    try:
+        asyncio.run(_synth_async(text, mp3_path, voice, rate, pitch))
+        _run([
+            "ffmpeg", "-y", "-i", mp3_path,
+            "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le",
+            "-loglevel", "error", out_wav,
+        ])
+    finally:
+        if os.path.exists(mp3_path):
+            os.remove(mp3_path)
+    return out_wav
+
+
+def synthesize_lines(lines_file: str, out_dir: str, pause_s: float = DEFAULT_PAUSE_S,
+                     tail_s: float = ENDING_TAIL_S, voice: str = VOICE_NAME) -> dict:
+    """Synthesise every line in a Devanagari lines file.
+
+    Writes per-line WAVs, a concatenated narration.wav (lines + pauses),
+    and timings.json with semantic line timings. Returns the timings dict
+    plus file paths.
+    """
+    validate_voice(voice)
+    with open(lines_file, encoding="utf-8") as fh:
+        texts = parse_lines_text(fh.read())
+    os.makedirs(out_dir, exist_ok=True)
+
+    line_files, durations = [], []
+    for i, text in enumerate(texts, start=1):
+        wav = os.path.join(out_dir, f"line_{i:03d}.wav")
+        synthesize_narration_line(text, wav, voice=voice)
+        line_files.append(wav)
+        durations.append(probe_duration_s(wav))
+
+    timings = semantic_line_timings(durations, texts=texts, pause_s=pause_s, tail_s=tail_s)
+    for entry, wav in zip(timings["lines"], line_files):
+        entry["file"] = os.path.basename(wav)
+
+    # Concatenate lines with silence pauses into one narration track.
+    narration_wav = os.path.join(out_dir, "narration.wav")
+    inputs: list[str] = []
+    for wav in line_files:
+        inputs += ["-i", wav]
+    parts, labels = [], []
+    for i in range(len(line_files)):
+        parts.append(f"[{i}:a]aresample={SAMPLE_RATE},aformat=channel_layouts=stereo[l{i}]")
+        labels.append(f"[l{i}]")
+        if i < len(line_files) - 1 and pause_s > 0:
+            parts.append(
+                f"anullsrc=r={SAMPLE_RATE}:cl=stereo,atrim=0:{pause_s:.3f}[p{i}]"
+            )
+            labels.append(f"[p{i}]")
+    graph = ";".join(parts) + f";{''.join(labels)}concat=n={len(labels)}:v=0:a=1[narr]"
+    _run(["ffmpeg", "-y", *inputs, "-filter_complex", graph, "-map", "[narr]",
+          "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le",
+          "-loglevel", "error", narration_wav])
+
+    timings["voice"] = voice
+    timings["narration_file"] = narration_wav
+    timings_path = os.path.join(out_dir, "timings.json")
+    with open(timings_path, "w", encoding="utf-8") as fh:
+        json.dump(timings, fh, ensure_ascii=False, indent=2)
+    timings["timings_file"] = timings_path
+    return timings
+
+
+# ---------------------------------------------------------------- mastering
+
+def master_mix(narration_wav: str, music_bed_wav: str, out_wav: str,
+               tail_s: float = ENDING_TAIL_S) -> dict:
+    """Single mastering pass: EQ once, bed loop/trim/fade/duck, loudnorm last.
+
+    Raises RuntimeError if the measured output is not -14 LUFS (+/-0.5)
+    with true peak <= -1.5 dBTP.
+    """
+    narration_s = probe_duration_s(narration_wav)
+    total_s = validate_duration(narration_s + max(0.0, float(tail_s)),
+                                  what="Total duration (narration + tail)")
     voice_rms = _measure_rms_db(narration_wav)
     bed_rms = _measure_rms_db(music_bed_wav)
-    target_bed_rms = voice_rms + MUSIC_BELOW_VOICE_DB
-    bed_gain_db = target_bed_rms - bed_rms
+    gain = bed_gain_db(voice_rms, bed_rms)
 
+    os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
     pre_wav = os.path.splitext(out_wav)[0] + ".pre_norm.wav"
-    voice_chain = f"[0:a]{NARRATION_EQ_FILTER}[v];" if apply_eq else "[0:a]anull[v];"
-    filter_complex = (
-        f"{voice_chain}"
-        f"[1:a]volume={bed_gain_db:.2f}dB[m];"
-        f"[v][m]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,{LIMITER_FILTER}[mix]"
-    )
-    subprocess.run(
-        [
+    try:
+        _run([
             "ffmpeg", "-y",
             "-i", narration_wav,
-            "-i", music_bed_wav,
-            "-filter_complex", filter_complex,
-            "-map", "[mix]",
-            "-ar", str(SAMPLE_RATE),
-            "-ac", "2",
-            "-c:a", "pcm_s16le",
-            "-loglevel", "error",
-            pre_wav,
-        ],
-        check=True,
-    )
+            "-stream_loop", "-1", "-i", music_bed_wav,  # loop bed; trimmed in graph
+            "-filter_complex", build_master_filter(total_s, gain),
+            "-map", "[pre]",
+            "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le",
+            "-loglevel", "error", pre_wav,
+        ])
 
-    # Two-pass loudnorm to -15.5 LUFS, true peak <= -1.5 dBTP
-    p1 = subprocess.run(
-        [
-            "ffmpeg", "-y",
-            "-i", pre_wav,
-            "-af", f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA=11:print_format=json",
-            "-f", "null", "-",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', p1.stderr)
-    if not m:
-        raise RuntimeError("Failed to parse loudnorm pass-1 JSON stats.")
-    stats = json.loads(m.group(0))
+        # Loudnorm pass 1: measure.
+        p1 = subprocess.run(
+            ["ffmpeg", "-y", "-i", pre_wav,
+             "-af", f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA=11:print_format=json",
+             "-f", "null", "-"],
+            capture_output=True, text=True, check=True,
+        )
+        stats = parse_loudnorm_json(p1.stderr)
 
-    p2_filter = (
-        f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA=11:"
-        f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
-        f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
-        f"offset={stats['target_offset']}:linear=true:print_format=json,"
-        f"{LIMITER_FILTER}"
-    )
-    p2 = subprocess.run(
-        [
-            "ffmpeg", "-y",
-            "-i", pre_wav,
-            "-af", p2_filter,
-            "-ar", str(SAMPLE_RATE),
-            "-ac", "2",
-            "-c:a", "pcm_s16le",
-            out_wav,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    if os.path.exists(pre_wav):
-        os.remove(pre_wav)
+        # Loudnorm pass 2: apply. This is the LAST processing step.
+        loudnorm = (
+            f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA=11:"
+            f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
+            f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
+            f"offset={stats['target_offset']}:linear=true:print_format=json"
+        )
+        p2 = subprocess.run(
+            ["ffmpeg", "-y", "-i", pre_wav, "-af", loudnorm,
+             "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le", out_wav],
+            capture_output=True, text=True, check=True,
+        )
+        out_stats = parse_loudnorm_json(p2.stderr)
+        measured_i = float(out_stats["output_i"])
+        measured_tp = float(out_stats["output_tp"])
+        assert_loudness(measured_i, measured_tp)
+    finally:
+        if os.path.exists(pre_wav):
+            os.remove(pre_wav)
 
-    m2 = re.search(r'\{[\s\S]*?"output_i"[\s\S]*?\}', p2.stderr)
-    out_stats = json.loads(m2.group(0)) if m2 else {}
     return {
         "voice": VOICE_NAME,
-        "pitch": VOICE_PITCH,
-        "rate": VOICE_RATE,
+        "narration_duration_s": round(narration_s, 3),
+        "total_duration_s": round(total_s, 3),
         "voice_rms_db": round(voice_rms, 2),
-        "bed_gain_db": round(bed_gain_db, 2),
+        "bed_rms_db": round(bed_rms, 2),
+        "bed_gain_db": round(gain, 2),
         "target_lufs": TARGET_LUFS,
-        "output_i": out_stats.get("output_i"),
-        "output_tp": out_stats.get("output_tp"),
+        "measured_lufs": measured_i,
+        "measured_true_peak_dbtp": measured_tp,
+        "output_file": out_wav,
     }
 
 
-def main() -> None:
-    args = sys.argv[1:]
-    if len(args) >= 2 and args[0] == "beats":
-        audio_dur = float(args[1])
-        tail = ENDING_TAIL_S
-        if "--tail" in args:
-            t_idx = args.index("--tail")
-            tail = float(args[t_idx + 1])
-        print(json.dumps(compute_beat_windows(audio_dur, tail_s=tail), indent=2))
-        return
-    skip_eq = "--skip-eq" in args
-    args = [a for a in args if a != "--skip-eq"]
-    if len(args) == 4 and args[0] == "master":
-        result = master_mix(args[1], args[2], args[3], apply_eq=not skip_eq)
-        print(json.dumps(result, indent=2))
-        return
-    print(
-        "Usage:\n"
-        "  python3 audio_pipeline.py master <narration.wav> <music_bed.wav> <out.wav> [--skip-eq]\n"
-        "  python3 audio_pipeline.py beats <audio_duration_s> [--tail 1.5]",
-        file=sys.stderr,
-    )
-    sys.exit(2)
+# ---------------------------------------------------------------- CLI
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="GeetaTalks v4 audio pipeline.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_tts = sub.add_parser("tts", help="Synthesise Devanagari lines file to per-line WAVs + timings.json")
+    p_tts.add_argument("lines_file")
+    p_tts.add_argument("out_dir")
+    p_tts.add_argument("--pause", type=float, default=DEFAULT_PAUSE_S)
+    p_tts.add_argument("--tail", type=float, default=ENDING_TAIL_S)
+    p_tts.add_argument("--voice", default=VOICE_NAME)
+
+    p_master = sub.add_parser("master", help="Master narration + music bed to -14 LUFS")
+    p_master.add_argument("narration_wav")
+    p_master.add_argument("music_bed_wav")
+    p_master.add_argument("out_wav")
+    p_master.add_argument("--tail", type=float, default=ENDING_TAIL_S)
+
+    p_timings = sub.add_parser("timings", help="Semantic timings from per-line durations")
+    p_timings.add_argument("durations", nargs="+", type=float)
+    p_timings.add_argument("--pause", type=float, default=DEFAULT_PAUSE_S)
+    p_timings.add_argument("--tail", type=float, default=ENDING_TAIL_S)
+
+    args = parser.parse_args(argv)
+    try:
+        if args.cmd == "tts":
+            result = synthesize_lines(args.lines_file, args.out_dir,
+                                      pause_s=args.pause, tail_s=args.tail, voice=args.voice)
+        elif args.cmd == "master":
+            result = master_mix(args.narration_wav, args.music_bed_wav, args.out_wav,
+                                tail_s=args.tail)
+        else:
+            result = semantic_line_timings(args.durations, pause_s=args.pause, tail_s=args.tail)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"audio_pipeline: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

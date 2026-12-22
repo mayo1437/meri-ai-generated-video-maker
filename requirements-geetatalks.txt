@@ -1,0 +1,11 @@
+# GeetaTalks v4 pinned Python dependencies.
+# Installed into .venv-geetatalks by ./setup.sh. Pin everything: an
+# unpinned upgrade must never silently change voice/upload behaviour.
+edge-tts==7.2.3
+google-api-python-client==2.169.0
+google-auth==2.38.0
+google-auth-httplib2==0.2.0
+httplib2==0.22.0
+faster-whisper==1.2.0
+numpy==2.3.1
+Pillow==11.3.0

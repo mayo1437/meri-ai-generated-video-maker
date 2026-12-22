@@ -1,0 +1,273 @@
+{
+ "caption_hold": 0.6,
+ "film": "mann-thaharta-hai",
+ "fps": 24,
+ "height": 1920,
+ "lines": [
+  {
+   "caption": "Mann bhaagta hai... toh kya tum haar gaye?",
+   "devanagari": "मन भागता है… तो क्या तुम हार गए?",
+   "duration": 4.067,
+   "id": "L1",
+   "start": 0.4
+  },
+  {
+   "caption": "Arjun ne bhi yahi kaha tha — mann chanchal hai, ise rokna hawa ko rokne jaisa hai.",
+   "devanagari": "अर्जुन ने भी यही कहा था — मन चंचल है, इसे रोकना हवा को रोकने जैसा है।",
+   "duration": 5.963,
+   "id": "L2",
+   "start": 5.167
+  },
+  {
+   "caption": "Abhyaas aur vairaagya se hi mann thaharta hai.",
+   "devanagari": "असंशयं महाबाहो, मनो दुर्निग्रहं चलम्। अभ्यासेन तु कौन्तेय, वैराग्येण च गृह्यते॥",
+   "duration": 7.375,
+   "id": "L3",
+   "shloka_on_screen": [
+    "असंशयं महाबाहो मनो दुर्निग्रहं चलम्।",
+    "अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते॥"
+   ],
+   "start": 12.03
+  },
+  {
+   "caption": "Krishna ne mann ko dushman nahi kaha. Unhone do raaste diye — abhyaas, aur vairaagya.",
+   "devanagari": "कृष्ण ने मन को दुश्मन नहीं कहा। उन्होंने दो रास्ते दिए — अभ्यास, और वैराग्य।",
+   "duration": 6.648,
+   "id": "L4",
+   "start": 20.405
+  },
+  {
+   "caption": "Roz thoda lauto. Jo kheenche, use dheere se chhodo.",
+   "devanagari": "रोज़ थोड़ा लौटो। जो खींचे, उसे धीरे से छोड़ो।",
+   "duration": 4.801,
+   "id": "L5",
+   "start": 27.753
+  },
+  {
+   "caption": "Mann ek din mein nahi thaharta. Par har lautna, ek jeet hai.",
+   "devanagari": "मन एक दिन में नहीं ठहरता। पर हर लौटना, एक जीत है।",
+   "duration": 5.542,
+   "id": "L6",
+   "start": 33.454
+  }
+ ],
+ "retime_note": "Real voice timings applied (hi-IN-MadhurNeural, pitch -8Hz, rate -6%). lines[].start/duration are exact semantic speech timings; shots fill from each line start to the next line start (L1 visuals from 0.0, final shot to total_duration); captions hold into the pause (>=speech+0.6s where the pause allows). To retime again, edit start/duration/total_duration.",
+ "shots": [
+  {
+   "camera": {
+    "from": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.0
+    },
+    "move": "push-in",
+    "to": {
+     "cx": 800,
+     "cy": 1330,
+     "zoom": 1.18
+    }
+   },
+   "id": "S1",
+   "line": "L1",
+   "note": "HOOK <2.5s: storm sea, kneeling warrior+bows, one golden lamp",
+   "overlay": "storm",
+   "plate": "storm",
+   "weight": 1.0
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 860,
+     "cy": 1400,
+     "zoom": 1.35
+    },
+    "move": "push-in",
+    "to": {
+     "cx": 880,
+     "cy": 1450,
+     "zoom": 1.55
+    }
+   },
+   "id": "S2",
+   "line": "L2",
+   "note": "wind ribbons tear past the warrior",
+   "overlay": "wind",
+   "plate": "storm",
+   "weight": 0.55
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 480,
+     "cy": 2050,
+     "zoom": 1.9
+    },
+    "move": "macro-slide",
+    "to": {
+     "cx": 980,
+     "cy": 2150,
+     "zoom": 1.9
+    }
+   },
+   "id": "S3",
+   "line": "L2",
+   "note": "macro slide along wave crests / foam dabs",
+   "overlay": "foam",
+   "plate": "storm",
+   "weight": 0.45
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 720,
+     "cy": 1650,
+     "zoom": 1.15
+    },
+    "move": "tilt-up",
+    "to": {
+     "cx": 720,
+     "cy": 1180,
+     "zoom": 1.15
+    }
+   },
+   "id": "S4",
+   "line": "L3",
+   "note": "golden light break; Krishna silhouette revealed; shloka line 1",
+   "overlay": "shloka1",
+   "plate": "krishna",
+   "weight": 0.5
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 720,
+     "cy": 1180,
+     "zoom": 1.15
+    },
+    "move": "push-in",
+    "to": {
+     "cx": 720,
+     "cy": 1150,
+     "zoom": 1.32
+    }
+   },
+   "id": "S5",
+   "line": "L3",
+   "note": "shloka line 2 laid in; raking light sweep",
+   "overlay": "shloka2",
+   "plate": "krishna",
+   "weight": 0.5
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 620,
+     "cy": 1750,
+     "zoom": 1.12
+    },
+    "move": "tilt-up",
+    "to": {
+     "cx": 760,
+     "cy": 1250,
+     "zoom": 1.12
+    }
+   },
+   "id": "S6",
+   "line": "L4",
+   "note": "ABHYASA: footsteps laid one by one up the worn path",
+   "overlay": "footsteps",
+   "plate": "path",
+   "weight": 0.52
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.05
+    },
+    "move": "locked",
+    "to": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.12
+    }
+   },
+   "id": "S7",
+   "line": "L4",
+   "note": "VAIRAGYA: three rope knots slowly loosen and open",
+   "overlay": "rope",
+   "plate": "rope",
+   "weight": 0.48
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 560,
+     "cy": 1400,
+     "zoom": 1.25
+    },
+    "move": "macro-slide",
+    "to": {
+     "cx": 800,
+     "cy": 1330,
+     "zoom": 1.18
+    }
+   },
+   "id": "S8",
+   "line": "L5",
+   "note": "flame steadies; colour re-laid by knife over grey (native move)",
+   "overlay": "lamp",
+   "plate": "lamp",
+   "weight": 1.0
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 820,
+     "cy": 1400,
+     "zoom": 1.45
+    },
+    "move": "pull-back",
+    "to": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.0
+    }
+   },
+   "id": "S9",
+   "line": "L6",
+   "note": "sunrise, still water; opening wide shot echoed in colour",
+   "overlay": "calm",
+   "plate": "sunrise",
+   "weight": 0.55
+  },
+  {
+   "camera": {
+    "from": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.0
+    },
+    "move": "locked-light",
+    "to": {
+     "cx": 720,
+     "cy": 1280,
+     "zoom": 1.03
+    }
+   },
+   "id": "S10",
+   "line": "L6",
+   "note": "locked frame, raking light moves; tail_hold extends this shot",
+   "overlay": "calm",
+   "plate": "sunrise",
+   "weight": 0.45
+  }
+ ],
+ "source": "Shrimad Bhagavad Gita, Adhyay 6 (description metadata only; no verse code on screen)",
+ "tail_hold": 2.4,
+ "title": "Mann Thaharta Hai",
+ "transition": 0.55,
+ "width": 1080,
+ "total_duration": 41.396
+}
