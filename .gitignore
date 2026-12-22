@@ -138,3 +138,40 @@ styles/*/demo/stills/*_v1*
 
 # isometric-picture-book: the character list its font subset step writes
 styles/isometric-picture-book/demo/tools/chars.txt
+
+# ---- GeetaTalks v4 ----
+# Renders, temp output, venvs and secrets stay local...
+.venv-geetatalks/
+renders/
+out/
+tmp/
+geetatalks/films/**/renders/
+geetatalks/films/**/out/
+geetatalks/films/**/tmp/
+geetatalks/films/**/*.mp4
+geetatalks/films/**/*.wav
+geetatalks/films/**/*.mp3
+.env
+.env.*
+!.env.example
+*client_secret*.json
+*credentials*.json
+*token*.json
+# ...but film source is retained and tracked so published films are
+# reproducible. These negations must stay AFTER the broad ignores above
+# (including **/TREATMENT.md) to win.
+!geetatalks/films/**/TREATMENT.md
+!geetatalks/films/**/*.py
+!geetatalks/films/**/*.js
+!geetatalks/films/**/*.mjs
+!geetatalks/films/**/*.html
+!geetatalks/films/**/*.css
+!geetatalks/films/**/*.json
+!geetatalks/films/**/*.srt
+!geetatalks/films/**/poster*.jpg
+!geetatalks/films/**/poster*.png
+# Secrets stay ignored even inside film folders.
+geetatalks/films/**/.env*
+geetatalks/films/**/*client_secret*.json
+geetatalks/films/**/*credentials*.json
+geetatalks/films/**/*token*.json

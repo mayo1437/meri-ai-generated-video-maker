@@ -1,0 +1,127 @@
+{
+ "caption_hold": 0.6,
+ "film": "mann-thaharta-hai-v2",
+ "fps": 30,
+ "height": 1920,
+ "lines": [
+  {
+   "caption": "Mann bhaagta hai... toh kya tum haar gaye?",
+   "duration": 4.716,
+   "id": "L1",
+   "start": 0.464
+  },
+  {
+   "caption": "Arjun ne bhi yahi kaha tha — mann chanchal hai, ise rokna hawa ko rokne jaisa hai.",
+   "duration": 6.914,
+   "id": "L2",
+   "start": 5.991
+  },
+  {
+   "caption": "Abhyaas aur vairaagya se hi mann thaharta hai.",
+   "duration": 8.552,
+   "id": "L3",
+   "shloka_on_screen": [
+    "असंशयं महाबाहो मनो दुर्निग्रहं चलम्।",
+    "अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते॥"
+   ],
+   "start": 13.949
+  },
+  {
+   "caption": "Krishna ne mann ko dushman nahi kaha. Unhone do raaste diye — abhyaas, aur vairaagya.",
+   "duration": 7.709,
+   "id": "L4",
+   "start": 23.66
+  },
+  {
+   "caption": "Roz thoda lauto. Jo kheenche, use dheere se chhodo.",
+   "duration": 5.567,
+   "id": "L5",
+   "start": 32.181
+  },
+  {
+   "caption": "Mann ek din mein nahi thaharta. Par har lautna, ek jeet hai.",
+   "duration": 6.426,
+   "id": "L6",
+   "start": 38.791
+  }
+ ],
+ "retime_note": "PLACEHOLDER: v1 line timings scaled by 48/41.396 to ~48s total. Parent retimes lines[].start/duration/total_duration to final voice; shots fill each line span (L1 visuals from 0.0, last shot to total_duration) split by weight. Captions hold speech+caption_hold where the pause allows.",
+ "shots": [
+  {
+   "id": "S1",
+   "line": "L1",
+   "note": "storm sea parallax waves, rain/wind, breathing Arjun, trembling bow, flickering lamp, push-in",
+   "scene": "storm",
+   "weight": 1.0
+  },
+  {
+   "id": "S2",
+   "line": "L2",
+   "note": "closer storm, wind streaks tear past, bow steadies",
+   "scene": "storm2",
+   "weight": 0.55
+  },
+  {
+   "id": "S3",
+   "line": "L2",
+   "note": "wave-crest macro, foam dabs drift/burst, spray",
+   "scene": "waves",
+   "weight": 0.45
+  },
+  {
+   "id": "S4",
+   "line": "L3",
+   "note": "Krishna walks in with light, halo rays rotate, shloka line 1 paints in",
+   "scene": "krishna1",
+   "weight": 0.5
+  },
+  {
+   "id": "S5",
+   "line": "L3",
+   "note": "Krishna raises bansuri to lips, mor-pankh sways, uttariya flows, shloka line 2 paints in",
+   "scene": "krishna2",
+   "weight": 0.5
+  },
+  {
+   "id": "S6",
+   "line": "L4",
+   "note": "footsteps appear one by one with dust bursts, camera tracks up path",
+   "scene": "path",
+   "weight": 0.52
+  },
+  {
+   "id": "S7",
+   "line": "L4",
+   "note": "three rope knots visibly untie, ends swing, motes drift",
+   "scene": "rope",
+   "weight": 0.48
+  },
+  {
+   "id": "S8",
+   "line": "L5",
+   "note": "lamp macro, flame dances then steadies, colour re-laid by moving knife sweep",
+   "scene": "lamp",
+   "weight": 1.0
+  },
+  {
+   "id": "S9",
+   "line": "L6",
+   "note": "sunrise pull-back, water shimmer, birds cross, Arjun standing steady",
+   "scene": "sunrise",
+   "weight": 0.55
+  },
+  {
+   "id": "S10",
+   "line": "L6",
+   "note": "wide hold with continuous shimmer/birds/breathing/glow pulse",
+   "scene": "sunrise2",
+   "weight": 0.45
+  }
+ ],
+ "source": "Shrimad Bhagavad Gita, Adhyay 6 (description metadata only; no verse code on screen)",
+ "title": "Mann Thaharta Hai",
+ "total_duration": 48.0,
+ "transition": 0.55,
+ "width": 1080,
+ "style": "shadow-puppet (upstream lemo-opuscar) reimplemented in PIL/numpy"
+}

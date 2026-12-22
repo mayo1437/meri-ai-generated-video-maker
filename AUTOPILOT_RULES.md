@@ -1,116 +1,245 @@
-# GeetaTalks Autopilot Rules (v3)
+# GeetaTalks Rules (v5)
 
-Permanent production rules for every automated GeetaTalks YouTube Short on `mayo1437/meri-ai-generated-video-maker`.
+Permanent production rules for every GeetaTalks YouTube Short in
+`mayo1437/meri-ai-generated-video-maker`. GeetaTalks exists to genuinely
+educate people about the Bhagavad Gita: **quality and reverence matter
+more than upload volume.** A skipped slot is always better than a bad film.
+
+This is a *directed* workflow, not an autopilot content mill. Every film
+is treated, style-framed, QA'd twice with a fix round, and **approved by
+a human before any upload**.
+
+## 0. Agreed production standard (v5, Suhani 2026-12-23)
+
+Locked after the v1 sample was rejected (echoing audio, static/boring
+animation, fixed Krishna) and the 15s audio proof was approved
+("Perfectttttt"):
+
+- **Source of truth for style/technique:** the ORIGINAL upstream
+  `lemomo-ai/lemo-opuscar` (gallery: https://lemomo-ai.github.io/lemo-opuscar/),
+  studied fresh — not this fork's leftovers. Read the chosen style's
+  upstream `STYLE.md`/`DEMO.md` + core toolkit and follow its actual
+  engine/technique. Never copy a demo's story/shots.
+- **GeetaTalks style: Shadow Puppetry** (with gilded/gold accents).
+  Jointed leather puppets behind a lit cloth (Tholu Bommalata resonance):
+  Krishna/Arjun walk, gesture, raise the bansuri — articulated acting in
+  every shot, constant engaging motion, interactive-feeling moments
+  (direct-address hook, transformations, gentle comment-prompt ending).
+- **Reverence is a QA criterion.** Krishna is divine: graceful
+  proportions, serene refined profile, slow majestic movement (no puppet
+  wobble/jerkiness for him), elegant mor-pankh, bansuri held gracefully,
+  golden halo/light, deep blue tone. Arjun a noble warrior. Characters
+  must NEVER look funny, cartoonish or sloppy; inspect frames visually
+  for dignity at thumbnail size and fix until they read divine/noble.
+- **Voice:** premium built-in Hindi old-man voice (gentle gravelly /
+  deep calm), replicating ElevenLabs quality ourselves. **NOT ElevenLabs**
+  (too expensive, ~10k credits/month; no connection needed). Clean,
+  dry, close, soothing with weight — **zero echo/reverb/aura** (v1's
+  generated stereo reverb IR was the echo bug; never again).
+- **Narration:** continuous flow, **no long pauses** — internal gaps
+  tightened to ~0.2s, no dramatic near-silences; silencedetect gate:
+  no silence > 0.4s at -35 dB in the final mix.
+- **BGM:** composed to the scene arc (rain/wind tension -> Krishna light
+  -> calm resolve), tanpura/bansuri/soft bells, continuous with no gaps,
+  sidechain-ducked ~8-10 dB under the voice, never masking it.
+- **Format:** 1080x1920, smooth **30 fps** (good fps, not forced 60),
+  -14 LUFS, TP <= -1.5 dBTP.
+- **QA gates:** motion-per-second frame-diff (no static seconds),
+  silence-gap check, loudness/true-peak, ASR transcript match, visual
+  inspection incl. reverence/dignity. Prove with style frames / short
+  proof before full render when direction changes.
+- **Message-first casting (Suhani 2026-12-23):** "it's Geeta, not
+  Krishna's — we are spreading good messages." Future films are
+  message-first with varied characters/scenes/metaphors from daily life
+  and the shloka's context (Arjun, Sanjay, nature, ordinary people).
+  Krishna appears where the shloka/dialogue calls for him — dignified
+  when he does — not in every frame or every film.
+- **Automation:** Google Sheets hook-approval (section 6); Suhani
+  approves hooks, scheduled runner renders/posts to YouTube + Instagram
+  with caption/hashtags, she checks analytics manually. **Human approval
+  before any upload or merge, always.**
 
 ---
 
-## 1. Setup & Preflight (Every Fresh Container)
-
-1. Pull the latest `main` branch from `mayo1437/meri-ai-generated-video-maker`.
-2. **Cooldown check (`shlokas.json` → `last_scheduled_at`):**
-   - If the last scheduled timestamp is **less than 4.5 hours ago**, OR still **within 3 hours in the future**, print exactly:
-     ```
-     Skipping — cooldown active.
-     ```
-     and exit immediately without rendering or uploading.
-3. **Run `autopilot_preflight.py`:**
-   - Verifies `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, and `YT_REFRESH_TOKEN` refresh against `https://oauth2.googleapis.com/token` (never prints secret values).
-   - Verifies required dependencies: `ffmpeg`, `ffprobe`, `edge-tts`, `google-auth`, and `google-api-python-client`. Run `./setup.sh` if anything is missing.
-   - **Fail loudly** on network/DNS/auth errors — never render or mark `"done": true` if preflight fails.
+## 1. Setup & preflight
 
 ```bash
-python3 autopilot_preflight.py
+./setup.sh                                   # venv + pinned deps + npm ci
+python3 autopilot_preflight.py --dry-run --json
+python3 autopilot_preflight.py --claim --json   # reserve shloka + slot
 ```
 
----
+- `setup.sh` installs Python deps into `.venv-geetatalks` from pinned
+  `requirements-geetatalks.txt`, runs `npm ci` for the toolkit already in
+  this repo (never a second clone), attempts Playwright Chromium, and
+  checks for **Noto Serif Devanagari**. No sudo unless you explicitly
+  pass `--install-system-deps`.
+- Preflight git is safe: dirty-tree check, `git fetch`, fast-forward-only
+  merge. `--no-pull` skips git; `--dry-run` does no git/network/writes.
+- Dependencies checked: ffmpeg, ffprobe, node ≥ 20, edge-tts, google-auth,
+  google-api-python-client, Noto Serif Devanagari. OAuth refresh is
+  verified without ever printing secret values. Fail loudly; never render
+  or mark anything done if preflight fails.
 
-## 2. Natural Duration (NEVER Hardcode 60s!)
+## 2. One scheduling policy, idempotent state
 
-- **NEVER** stretch narration, slow down speech, or pad dead air to hit 60 seconds.
-- Let the voiceover drive the video length naturally: tight, gripping, zero filler.
-- Target **natural storytelling length** (typically **28–55 seconds**), **strictly under 59.5 seconds** (NEVER exceed 60s).
-- Map all 5 visual story beats proportionally to the **actual audio duration**, plus only a **~1.5s gentle ending tail**:
-  - Beat 1: `0%–18%`
-  - Beat 2: `18%–38%`
-  - Beat 3: `38%–62%`
-  - Beat 4: `62%–82%`
-  - Beat 5: `82%–100%`
-  - Ending tail: `~1.5s` (total duration strictly `<= 59.5s`)
+**The only policy:** publish at the next **07:00 / 13:00 / 19:00 IST**
+slot that is **≥ 90 minutes ahead** and **≥ 4.5 hours after** every
+already-scheduled publish. No "+90 minutes from now", no stale
+pre-assigned slots, no other policy anywhere.
 
-Use the built-in helper to compute exact beat timings and frame counts at **35 fps**:
+- Cooldown is active if the last scheduled publish is anywhere in the
+  future or < 4.5h ago.
+- State lives in `shlokas.json`, migrated in code with defaults:
+  `status` (pending/claimed/uploaded/failed), `video_id`, `publish_at`,
+  `attempts`, `script_hash`, `claimed_at`, `uploaded_at`, `last_error`.
+- `claim_next` is idempotent (a retry resumes the same claim);
+  `mark_uploaded` requires a real `video_id` and is idempotent;
+  failures release the claim back to pending with `last_error` kept.
+- **Cadence (locked, Suhani 2026-12-23): 3 videos/day at 07:00, 13:00
+  and 19:00 IST, covering all 701 shlokas with NO repeats.** Dates are
+  regenerated from the approval/start date at claim time — the stale
+  pre-assigned `scheduled_slot_ist` values in `shlokas.json` (from
+  2026-12-21) are never fired in the past and never inherited as
+  `publish_at` for pending items. Dedupe is enforced in code:
+  `claim_next` never picks done/uploaded/claimed items, items with a
+  `video_id` already written back, or duplicate ids; claims are atomic
+  (temp-file + rename) and idempotent, and `mark_uploaded` requires and
+  records the real `video_id` (the Antigravity repeat cause was state
+  not persisting between fresh-container runs). At most one film per
+  slot, only when it passes every gate below; missing a slot to fix a
+  film is correct behaviour.
 
-```bash
-python3 audio_pipeline.py beats <audio_duration_s> --tail 1.5
-```
+## 3. Directed workflow (every film, in order)
 
----
+1. **Treatment first.** Write `geetatalks/films/<film>/TREATMENT.md` with
+   **three candidate structures** and the chosen one, before opening any
+   demo code. Structures serve the shloka's meaning; never bend the
+   verse to fit a template.
+2. **Style frames.** Render style frames/model sheet with the real
+   drawing code (Shadow Puppetry, per section 0) and check them against the treatment before
+   full production.
+3. **Fresh narration.** Pull only the Sanskrit shloka from the source
+   text. Write all Hindi narration **freshly, in Devanagari**, short
+   reverent sentences — never copied translations, never reused scripts
+   (`script_hash` in state guards against repeats).
+4. **Voice.** Premium built-in Hindi old-man voice (gentle gravelly /
+   deep calm), dry and clean, no echo/reverb, continuous narration with
+   gaps tightened to ~0.2s (section 0). NOT ElevenLabs. Madhur/Swara
+   edge-tts voices are superseded for GeetaTalks narration.
+5. **Semantic timings.** Beats and captions anchor to actual per-line
+   durations + pauses (`timings.json`), never proportional percentages.
+6. **ASR check.** Transcribe the narration (faster-whisper) and diff
+   against the script; fix mispronunciations before animating to it.
+7. **Film.** 1080×1920, **30 fps**, H.264 `yuv420p`, Shadow Puppetry
+   (upstream lemo-opuscar technique), continuous articulated motion in
+   every shot, dignified divine presence (section 0 reverence QA, no
+   funny/cartoonish/sloppy characters), Devanagari shloka inside safe margins
+   (140px top, 320px bottom, 90px sides) in Noto Serif Devanagari.
+   Natural duration only: typically 28–55s, **strictly ≤ 59.5s**, ~1.5s
+   gentle tail. Never stretch speech or pad dead air to hit 60s.
+8. **Master audio once.** Situational BGM composed to the scene arc,
+   continuous, sidechain-ducked under the dry voice; two-pass loudnorm
+   **last** to **−14 LUFS, TP ≤ −1.5 dBTP**, asserted. No reverb/echo/
+   aura, no aecho, no 8.5 kHz lowpass, no limiter after loudnorm.
+   Silencedetect: no silence > 0.4s at -35 dB.
+9. **QA round 1.** `python3 geetatalks_qa.py film.mp4 --contact-sheet
+   sheet.jpg` (ffprobe/blackdetect/ebur128) **and** visually inspect the
+   contact sheet: reverence, Devanagari matras, margins, no verse codes.
+10. **Fix round.** Fix every defect found; re-render.
+11. **QA round 2.** Re-run automated QA + fresh contact sheet on the
+    fixed film. Both rounds must pass.
+12. **Human approval gate.** Show the finished film to Suhani. **No
+    upload before explicit human approval** — no exceptions, no
+    "autopilot" bypass.
+13. **Upload (approved films only).**
+    `python3 upload_youtube.py film.mp4 "<title #Shorts>" "<desc>"
+    "<publish_at+05:30>" --adhyay N` (use `--dry-run` first). Resumable,
+    `video/mp4`, Hindi language metadata, synthetic-media disclosure,
+    post-upload verify. Only then `mark_uploaded` with the real
+    `video_id`.
+14. **Retain source.** Keep the film's source, TREATMENT.md, poster and
+    .srt under `geetatalks/films/<film>/` (git-tracked via .gitignore
+    negations) so every published film is reproducible. Renders, temp
+    files and secrets are never committed.
 
-## 3. Voice — Deep, Soothing, Weighty Wise Old Man
+## 4. Branding
 
-- **Voice lock (v3):**
-  - **REMOVE / FORBID** `hi-IN-SwaraNeural` (female).
-  - **ALWAYS** use **`hi-IN-MadhurNeural`** tuned as a **calm, deep, authoritative wise elder** — clear, weighty, soothing, and natural (NOT slow or dragging):
-    - `voice = "hi-IN-MadhurNeural"`
-    - `pitch = "-8Hz"` *(deeper, mature wise-man resonance)*
-    - `rate = "+2%"` *(crisp, natural speaking rhythm — NEVER `-10%`)*
-- **Broadcast-clean mastering chain** (implemented in `audio_pipeline.py`):
-  - Warm chest weight + crisp clarity + ZERO crackling/harshness:
-    ```
-    highpass=f=70,lowpass=f=8500,equalizer=f=150:t=q:w=1.0:g=2.5,equalizer=f=2800:t=q:w=1.2:g=1.5,equalizer=f=4500:t=q:w=1.8:g=-2.5,acompressor=threshold=-18dB:ratio=2.5:attack=15:release=180
-    ```
-    plus a very subtle warm room tail (`aecho`).
-  - Keep deep tanpura / soft flute pad gently at **`-22 dB` below narration** so every word cuts through cleanly with weight.
-  - Master with `alimiter=limit=0.84:level=false` (true peak `<= -1.5 dBTP`).
-  - Normalize the final mix with two-pass `loudnorm` to **`-15.5 LUFS`**.
+- **No verse codes on screen or in titles** (`BG 2.47`, `Chapter 2`,
+  `Verse 20`, bare `2.47`): internal IDs stay in `shlokas.json`. On
+  screen: the Devanagari shloka, optionally `श्रीमद्भगवद्गीता` /
+  `Geeta Adhyay N`, and clean Hindi captions.
+- Titles: emotional/story-driven, ≤ 95 chars, ending `#Shorts`.
+- **Always `Geeta Adhyay N`** (N = 1–18, validated) in the description
+  (`#GeetaAdhyay #GeetaAdhyayN #BhagavadGita #ShriKrishna #GeetaTalks
+  #Shorts #Spirituality #HindiMotivation`) and in tags. The uploader
+  corrects a wrong chapter number rather than duplicating it.
+- Hook in the first ~2.5 seconds: a relatable human question or truth.
+  No silent intro, no slow fade-in.
 
----
+## 5. Hard limits (never violate)
 
-## 4. Scroll-Stopping Script & Clean Branding
+| Thing | Rule |
+| --- | --- |
+| Duration | ≤ 59.5s total incl. tail |
+| Format | 1080×1920, 30 fps, H.264 yuv420p, AAC stereo |
+| Loudness | −14 LUFS ± 0.5, TP ≤ −1.5 dBTP (asserted) |
+| Voice | premium built-in Hindi old-man voice, dry/no echo, continuous no long pauses, fresh Devanagari script; NOT ElevenLabs |
+| Scheduling | next 07/13/19 IST slot, ≥90 min ahead, ≥4.5h spacing |
+| Upload | human approval first; verify after; then mark state |
+| Cadence | quality over volume; skip a slot rather than ship defects |
 
-- **First 2.5 seconds = immediate hook:** bold relatable human question or truth — zero silent intro, zero slow fade-in.
-- **Source integrity:** Pull **ONLY the Sanskrit shloka** from `The_Bhagavad_Gita.pdf` / `shlokas.json`. Write **ALL Hinglish narration freshly** in short, punchy, soulful sentences that feel like a wise guru speaking straight to the viewer's heart.
-- **No robotic verse codes on screen or in titles — use `Geeta Adhyay <N>` in captions & keywords:**
-  - **DO NOT** display `BG 2.47`, `BG 2.20`, `Chapter 2`, or `Verse 20` on screen or in YouTube titles (keep internal IDs strictly inside `shlokas.json`).
-  - On screen, show only the poetic **Devanagari Sanskrit shloka** (optional subtle `श्रीमद्भगवद्गीता` / `Geeta Adhyay <N>` caption) and clean Hinglish captions.
-  - Keep YouTube titles purely emotional and curiosity-driven (max 95 chars, ending with `#Shorts`), e.g.:
-    `Jab Sab Khatam Lage | Shri Krishna Ki Seekh #Shorts`
-  - **Always include `Geeta Adhyay <N>`** (e.g., `Geeta Adhyay 2`, `Geeta Adhyay 18`) in:
-    - **Caption / Description** (e.g., `Geeta Adhyay 2` + `#GeetaAdhyay #GeetaAdhyay2 #BhagavadGita #ShriKrishna #GeetaTalks #Shorts #Spirituality #HindiMotivation`).
-    - **YouTube Keywords / Tags:** `upload_youtube.py` automatically includes `GeetaAdhyay`, `Geeta`, `Geeta Adhyay <N>`, `GeetaAdhyay<N>`, and `BhagavadGitaAdhyay<N>` (detected from the description or passed via `--adhyay <N>`).
+## 6. Sheets-driven automation
 
----
+Target operating model (Suhani, 2026-12-23): hooks are approved in a
+Google Sheet, a scheduled runner picks up approved hooks, renders
+automatically, posts to connected YouTube + Instagram with
+caption/hashtags, and Suhani only checks analytics manually.
+**Status: Google Sheets CONNECTED 2026-12-23; "4-Channel Hooks —
+Approval Sheet" created (20 starter hooks + numbered VS list).
+Instagram not yet connected. YouTube upload uses per-channel OAuth
+secrets via `upload_youtube.py`. Nothing posts until the film is
+approved by Suhani and each connector is verified.**
 
-## 5. Visuals — Dynamic 5-Beat Impasto Story (1080×1920, 35 fps, `["impasto"]`)
+### Hook-approval sheet schema (one row per video)
 
-- **Format:** Vertical **1080×1920 (9:16)**, **35 fps** *(for smoother camera drifts, particles, and text motion on mobile screens)*, H.264 `yuv420p`, style permanently locked to `["impasto"]` in `shlokas.json`.
-- **No static backdrops:** Continuous camera drift/push, drifting embers/lotus petals, shifting lighting, and palette-knife brushstroke transitions across 5 proportional story beats:
+| Column | Meaning |
+| --- | --- |
+| `id` | Stable row ID (never reused) |
+| `channel` | Target channel key (e.g. `geetatalks`, future channels) |
+| `hook` | The hook line / concept Suhani approves |
+| `topic_ref` | Source ref (shloka ID, story seed, comparison pair…) |
+| `script_status` | `draft` / `approved` / `rejected` — only Suhani flips to `approved` |
+| `status` | Runner state: `queued` / `rendering` / `qa_failed` / `ready` / `posted` / `failed` |
+| `scheduled_time_ist` | Intended publish slot (07/13/19 IST policy per channel) |
+| `title` | Final title (validated: ≤95 chars, `#Shorts`, no verse codes) |
+| `caption` | YouTube description + Instagram caption (incl. `Geeta Adhyay N` where relevant) |
+| `hashtags` | Hashtag set for both platforms |
+| `video_id` | YouTube video ID after verified upload (empty until then) |
+| `ig_post_id` | Instagram post/reel ID after verified post |
+| `attempts` | Render/upload attempt count (idempotency + retry cap) |
+| `script_hash` | Hash of approved script; runner refuses if script changed after approval |
+| `qa_report` | Link/path to QA output (ffprobe/blackdetect/ebur128/contact sheet) |
+| `views_yt` / `views_ig` | Analytics snapshots (manual or API-filled later) |
+| `likes` / `comments` / `shares` / `subs_gained` | Analytics columns for manual review |
+| `notes` | Free text (Suhani's feedback, rejection reasons) |
 
-| Beat | Share of Audio | Stage | Visual Direction |
-| --- | --- | --- | --- |
-| **Beat 1** | `0%–18%` | **Hook / Struggle** | Dramatic shadowed human moment in dusk or storm. |
-| **Beat 2** | `18%–38%` | **Setting / Tension** | Kurukshetra mist, Yamuna moonlight, temple lamps, or cosmic void. |
-| **Beat 3** | `38%–62%` | **Divine Presence** | Majestic **Lord Krishna** (and Arjuna when fitting) — golden halo, *mor-pankh* crown, *pitambar* robes, *bansuri* flute, glowing golden *rath* — via painterly chiaroscuro, rim-light, 3/4 or back silhouettes (**NO crude cartoon faces**). |
-| **Beat 4** | `62%–82%` | **Shloka & Awakening** | Luminous golden sweep / Sudarshan mandala / lotus light parting the dark; crisp Devanagari Sanskrit verse inside safe margins (`140px` top, `320px` bottom, `90px` sides) using `Noto Serif Devanagari`. |
-| **Beat 5** | `82%–100%` | **Payoff & Stillness** | Serene sunrise/moonlight, confident silhouette standing tall, soaring birds, crisp 1-line Hinglish takeaway + `~1.5s` gentle ending tail. |
+### Scheduled runner design
 
-- **Palette & composition rotation:** Vary palette, lighting mood, and deity composition per shloka (Courage/Duty: Kurukshetra sunrise saffron-gold & bronze; Mind/Peace: Yamuna indigo-silver & peacock teal; Devotion/Cosmic Awe: crimson-gold & royal violet Vishwaroop glow; Balance/Stillness: emerald-ochre twilight & temple arch).
-
-*(Tip: On CPU-only SwiftShader containers, bake each scene's static palette-knife stroke plate once into offscreen WebGL2 colour+height FBOs, then composite moving camera, raking light, knife-faceted transitions, and live dynamic strokes at 35 fps.)*
-
----
-
-## 6. QA, Upload & Commit
-
-1. **Automated QA checks on the final MP4:**
-   - `ffprobe`: duration `<= 59.5s` (typical `28–55s` + `~1.5s` tail), `1080×1920`, **35 fps**, H.264 `yuv420p`, AAC stereo audio present.
-   - `ffmpeg blackdetect`: zero unintended blank frames.
-   - `ffmpeg ebur128`: integrated loudness near **`-15.5 LUFS`**, true peak **`<= -1.5 dBTP`**.
-2. **Visual QA contact sheet:**
-   - Generate and visually inspect an **8-frame contact sheet** spanning all 5 beats.
-   - Confirm: divine presence rendered respectfully, crisp Devanagari matras, zero verse codes (`BG x.y`, `Chapter x`, `Verse x`), safe margins (`140px` top, `320px` bottom, `90px` sides).
-   - Fix and re-render before uploading if any defect is found.
-3. **Upload & state update:**
-   - Upload via `python3 upload_youtube.py <video.mp4> "<title>" "<desc>" "<publish_at>"` scheduled for **`+90 min` IST (`+05:30`)** (`YYYY-MM-DDTHH:MM:00+05:30`). *(Note: `shlokas.json` also tracks suggested `07:00`/`13:00`/`19:00` IST slots for reference.)*
-   - Only after upload succeeds: mark `"done": true` and update `"last_scheduled_at"` in `shlokas.json`.
-   - Commit and push **ONLY `shlokas.json`** to `origin/main` (never commit `.mp4` or temp files).
-   - Never mark `"done": true` if any step fails before upload completes.
+1. **Poll** the sheet on a schedule (e.g. hourly): rows with
+   `script_status=approved` and `status=queued` (or empty) are claimed
+   atomically (`status=rendering`, `attempts+=1`) — a row is never
+   rendered/posted twice; retries resume the same row.
+2. **Render** with the directed workflow above (treatment → style
+   frames → voice → score → render → QA ×2 + fix round). QA failure
+   sets `status=qa_failed` with the report; nothing posts.
+3. **Post** only QA-passed, approval-hash-matching films:
+   YouTube via `upload_youtube.py` (per-channel OAuth secrets, never in
+   the sheet/repo), Instagram via its connector once connected.
+   Write back `video_id` / `ig_post_id` only after post-upload
+   verification; then `status=posted`.
+4. **Human gate stays**: Suhani approves every hook in the sheet
+   before rendering, and the first film per channel needs explicit
+   film approval. Automation removes labour, not judgement.
+5. **Analytics** columns are filled manually (or by a later API job);
+   Suhani reviews and steers hooks — the sheet is the control panel.

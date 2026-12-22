@@ -1,231 +1,368 @@
 #!/usr/bin/env python3
-"""Upload and schedule a YouTube Short for the GeetaTalks channel.
+"""Upload and schedule one GeetaTalks YouTube Short (v4, human-approved only).
+
+Validates everything BEFORE any credential is touched:
+- ffprobe: 1080x1920, <= 59.5s, H.264 yuv420p, 24 or 30 fps, audio present.
+- publish_at: tz-aware and in the future.
+- title: <= 95 chars, ends with #Shorts, no robotic verse codes on the
+  title/screen (BG 2.47 / Chapter 2 / Verse 20 ...).
+- adhyay: integer 1-18; description is corrected to carry the right
+  "Geeta Adhyay N" label + hashtags.
+
+Upload: resumable chunks (video/mp4), exponential-backoff retries on
+transient failures, defaultLanguage/defaultAudioLanguage "hi",
+containsSyntheticMedia disclosure, and a post-upload verify read-back.
+
+--dry-run validates and prints the exact request body with NO
+credentials and NO network. This module never uploads on import, and
+the CLI must only be run after human approval of the finished film
+(AUTOPILOT_RULES.md v4).
 
 Usage:
-    python3 upload_youtube.py <video_path> <title> <description> <publish_at_iso8601>
-
-Required environment variables:
-    YT_CLIENT_ID      - Google OAuth 2.0 client ID
-    YT_CLIENT_SECRET  - Google OAuth 2.0 client secret
-    YT_REFRESH_TOKEN  - OAuth 2.0 refresh token with youtube.upload scope
+    python3 upload_youtube.py <video.mp4> "<title #Shorts>" "<description>" \
+        "<publish_at_iso8601>" --adhyay <1-18> [--dry-run]
 """
 
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
 import logging
 import os
 import re
+import subprocess
 import sys
+import time
+from zoneinfo import ZoneInfo
 
-from google.auth.exceptions import RefreshError
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaFileUpload
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-)
 logger = logging.getLogger("upload_youtube")
 
 TOKEN_URI = "https://oauth2.googleapis.com/token"
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
-TAGS = [
-    "BhagavadGita",
-    "ShriKrishna",
-    "GeetaTalks",
-    "GeetaAdhyay",
-    "Geeta",
-    "Shorts",
-    "Spirituality",
-    "HindiMotivation",
-]
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
+          "https://www.googleapis.com/auth/youtube.readonly"]
 CATEGORY_ID = "22"  # People & Blogs
-CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB resumable upload chunks
+CHUNK_SIZE = 8 * 1024 * 1024
+MAX_TITLE_CHARS = 95
+MAX_DURATION_S = 59.5
+EXPECTED_WIDTH, EXPECTED_HEIGHT = 1080, 1920
+ALLOWED_FPS = (24, 30)
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+BASE_TAGS = ["BhagavadGita", "ShriKrishna", "GeetaTalks", "GeetaAdhyay",
+             "Geeta", "Shorts", "Spirituality", "HindiMotivation"]
 ADHYAY_PATTERN = re.compile(r"\b(?:Geeta|Gita)\s+Adhyay\s+(\d{1,2})\b", re.IGNORECASE)
 FORBIDDEN_TITLE_PATTERNS = (
     re.compile(r"\bBG\s*\d+\.\d+\b", re.IGNORECASE),
     re.compile(r"\bChapter\s+\d+\b", re.IGNORECASE),
     re.compile(r"\bVerse\s+\d+\b", re.IGNORECASE),
-    re.compile(r"\bGita\s+\d+\.\d+\b", re.IGNORECASE),
+    re.compile(r"\b(?:Geeta|Gita)\s+\d+\.\d+\b", re.IGNORECASE),
+    re.compile(r"\b\d{1,2}\.\d{1,3}\b"),  # bare verse code like 2.47
 )
 
 
-def build_tags(description: str, adhyay: int | None = None) -> list[str]:
-    """Build YouTube keywords including Geeta Adhyay chapter tags."""
-    tags = list(TAGS)
-    chapter = adhyay
-    if chapter is None:
-        m = ADHYAY_PATTERN.search(description)
-        if m:
-            chapter = int(m.group(1))
-    if chapter is not None and 1 <= chapter <= 18:
-        for extra in (
-            f"Geeta Adhyay {chapter}",
-            f"GeetaAdhyay{chapter}",
-            f"BhagavadGitaAdhyay{chapter}",
-        ):
-            if extra not in tags:
-                tags.append(extra)
-    return tags
+class ValidationError(ValueError):
+    """Input failed validation; nothing was uploaded."""
 
 
-def ensure_adhyay_in_description(description: str, adhyay: int | None = None) -> str:
-    """Ensure 'Geeta Adhyay <N>' appears in the description when --adhyay is given."""
-    if adhyay is None or not (1 <= adhyay <= 18):
-        return description
-    if ADHYAY_PATTERN.search(description):
-        return description
-    label = f"Geeta Adhyay {adhyay}"
-    hashtags = f"#GeetaAdhyay #GeetaAdhyay{adhyay}"
-    if description.strip():
-        return f"{description.rstrip()}\n\n{label} · {hashtags}"
-    return f"{label} · {hashtags}"
+# ---------------------------------------------------------------- validation
 
-
-def validate_title(title: str) -> None:
+def validate_title(title: str) -> str:
+    title = (title or "").strip()
+    if not title:
+        raise ValidationError("Title must not be empty.")
+    if len(title) > MAX_TITLE_CHARS:
+        raise ValidationError(
+            f"Title is {len(title)} chars; max is {MAX_TITLE_CHARS}. Shorten it.")
+    if not title.endswith("#Shorts"):
+        raise ValidationError("Title must end with '#Shorts'.")
     for pat in FORBIDDEN_TITLE_PATTERNS:
         if pat.search(title):
-            logger.error(
-                "Title violates Clean Branding rule (contains robotic verse code matching %s): %r",
-                pat.pattern,
-                title,
-            )
-            logger.error(
-                "Use a story/emotion title ending with '#Shorts' and put 'Geeta Adhyay <N>' in the caption/description and tags (see AUTOPILOT_RULES.md §4)."
-            )
-            sys.exit(2)
+            raise ValidationError(
+                f"Title contains a robotic verse code ({pat.pattern!r}): {title!r}. "
+                "Use a story/emotion title; put 'Geeta Adhyay N' in the "
+                "description and tags only.")
+    return title
 
 
-def get_required_env(name: str) -> str:
-    value = os.environ.get(name, "").strip()
-    if not value:
-        logger.error("Missing required environment variable: %s", name)
-        sys.exit(1)
+def validate_adhyay(adhyay) -> int:
+    try:
+        value = int(adhyay)
+    except (TypeError, ValueError):
+        raise ValidationError(f"Adhyay must be an integer 1-18, got {adhyay!r}.") from None
+    if str(adhyay).strip() != str(value) or not (1 <= value <= 18):
+        raise ValidationError(f"Adhyay must be an integer 1-18, got {adhyay!r}.")
     return value
 
 
-def build_youtube_client():
-    client_id = get_required_env("YT_CLIENT_ID")
-    client_secret = get_required_env("YT_CLIENT_SECRET")
-    refresh_token = get_required_env("YT_REFRESH_TOKEN")
+def ensure_adhyay_in_description(description: str, adhyay: int) -> str:
+    """Ensure the description carries the CORRECT 'Geeta Adhyay N'.
 
-    credentials = Credentials(
-        token=None,
-        refresh_token=refresh_token,
-        token_uri=TOKEN_URI,
-        client_id=client_id,
-        client_secret=client_secret,
-        scopes=SCOPES,
-    )
+    A wrong chapter number already present is corrected, not duplicated.
+    """
+    adhyay = validate_adhyay(adhyay)
+    label = f"Geeta Adhyay {adhyay}"
+    hashtags = f"#GeetaAdhyay #GeetaAdhyay{adhyay}"
+    desc = (description or "").strip()
+    if ADHYAY_PATTERN.search(desc):
+        desc = ADHYAY_PATTERN.sub(label, desc)
+        if f"#GeetaAdhyay{adhyay}" not in desc:
+            desc = f"{desc}\n\n{hashtags}"
+        return desc
+    if desc:
+        return f"{desc}\n\n{label} · {hashtags}"
+    return f"{label} · {hashtags}"
 
+
+def build_tags(adhyay: int) -> list[str]:
+    adhyay = validate_adhyay(adhyay)
+    tags = list(BASE_TAGS)
+    for extra in (f"Geeta Adhyay {adhyay}", f"GeetaAdhyay{adhyay}",
+                  f"BhagavadGitaAdhyay{adhyay}"):
+        if extra not in tags:
+            tags.append(extra)
+    return tags
+
+
+def validate_publish_at(publish_at: str, now: datetime | None = None) -> str:
+    """Require a tz-aware, future publish time. Returns normalised ISO8601."""
+    text = str(publish_at or "").strip()
     try:
-        credentials.refresh(Request())
-    except RefreshError as exc:
-        logger.error("Failed to refresh YouTube OAuth token: %s", exc)
-        sys.exit(1)
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValidationError(f"publish_at is not ISO8601: {publish_at!r}") from None
+    if dt.tzinfo is None:
+        raise ValidationError(
+            "publish_at must be timezone-aware (e.g. 2026-12-23T07:00:00+05:30).")
+    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    if dt.astimezone(timezone.utc) <= now_utc:
+        raise ValidationError(
+            f"publish_at {text} is not in the future. Pick the next "
+            "07/13/19 IST slot at least 90 minutes ahead (autopilot_preflight).")
+    return dt.astimezone(ZoneInfo("Asia/Kolkata")).isoformat()
 
-    return build("youtube", "v3", credentials=credentials, cache_discovery=False)
+
+def _parse_fps(rate: str | None) -> float:
+    if not rate:
+        return 0.0
+    try:
+        if "/" in rate:
+            num, den = rate.split("/", 1)
+            return float(num) / float(den) if float(den) else 0.0
+        return float(rate)
+    except ValueError:
+        return 0.0
 
 
-def upload_video(
-    video_path: str,
-    title: str,
-    description: str,
-    publish_at: str,
-    adhyay: int | None = None,
-) -> str:
-    validate_title(title)
+def validate_video_probe(probe: dict) -> dict:
+    """Pure validation of an ffprobe JSON dict. Returns a summary or raises."""
+    streams = probe.get("streams") or []
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if video is None:
+        raise ValidationError("No video stream found (ffprobe).")
+    if audio is None:
+        raise ValidationError("No audio stream found; narration audio is required.")
+    try:
+        duration = float((probe.get("format") or {}).get("duration") or video.get("duration"))
+    except (TypeError, ValueError):
+        raise ValidationError("Could not read duration from ffprobe.") from None
+    if duration <= 0 or duration > MAX_DURATION_S:
+        raise ValidationError(
+            f"Duration {duration:.2f}s must be > 0 and <= {MAX_DURATION_S}s.")
+    width, height = int(video.get("width") or 0), int(video.get("height") or 0)
+    if (width, height) != (EXPECTED_WIDTH, EXPECTED_HEIGHT):
+        raise ValidationError(
+            f"Resolution {width}x{height} must be {EXPECTED_WIDTH}x{EXPECTED_HEIGHT}.")
+    if video.get("codec_name") != "h264":
+        raise ValidationError(f"Video codec {video.get('codec_name')!r} must be 'h264'.")
+    if video.get("pix_fmt") != "yuv420p":
+        raise ValidationError(f"Pixel format {video.get('pix_fmt')!r} must be 'yuv420p'.")
+    fps = _parse_fps(video.get("avg_frame_rate") or video.get("r_frame_rate"))
+    if round(fps) not in ALLOWED_FPS:
+        raise ValidationError(f"Frame rate {fps:.3f} fps must be 24 or 30 fps.")
+    return {
+        "duration_s": round(duration, 3),
+        "width": width, "height": height,
+        "codec": video.get("codec_name"), "pix_fmt": video.get("pix_fmt"),
+        "fps": round(fps, 3), "audio_codec": audio.get("codec_name"),
+    }
+
+
+def probe_video(video_path: str) -> dict:
     if not os.path.isfile(video_path):
-        logger.error("Video file not found: %s", video_path)
-        sys.exit(1)
+        raise ValidationError(f"Video file not found: {video_path}")
+    proc = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_streams", "-show_format",
+         "-of", "json", video_path],
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise ValidationError(f"ffprobe failed for {video_path}: {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
 
-    final_description = ensure_adhyay_in_description(description, adhyay)
-    tags = build_tags(final_description, adhyay)
 
-    youtube = build_youtube_client()
-
-    body = {
+def build_request_body(title: str, description: str, publish_at: str,
+                       adhyay: int, now: datetime | None = None) -> dict:
+    adhyay = validate_adhyay(adhyay)
+    return {
         "snippet": {
-            "title": title,
-            "description": final_description,
-            "tags": tags,
+            "title": validate_title(title),
+            "description": ensure_adhyay_in_description(description, adhyay),
+            "tags": build_tags(adhyay),
             "categoryId": CATEGORY_ID,
+            "defaultLanguage": "hi",
+            "defaultAudioLanguage": "hi",
         },
         "status": {
             "privacyStatus": "private",
-            "publishAt": publish_at,
+            "publishAt": validate_publish_at(publish_at, now=now),
             "selfDeclaredMadeForKids": False,
+            "containsSyntheticMedia": True,
         },
     }
 
-    media = MediaFileUpload(
-        video_path,
-        mimetype="video/*",
-        chunksize=CHUNK_SIZE,
-        resumable=True,
-    )
 
-    logger.info(
-        "Starting resumable upload for %s (scheduled at %s, tags=%s)",
-        video_path,
-        publish_at,
-        tags,
-    )
-    request = youtube.videos().insert(
-        part="snippet,status",
-        body=body,
-        media_body=media,
-    )
+# ---------------------------------------------------------------- upload
 
-    response = None
-    try:
-        while response is None:
+def _http_status(exc: BaseException) -> int | None:
+    resp = getattr(exc, "resp", None)
+    status = getattr(resp, "status", None)
+    return int(status) if status is not None else None
+
+
+def execute_resumable(request, max_retries: int = 5, sleep=time.sleep,
+                      on_progress=None) -> dict:
+    """Drive a resumable upload request with exponential-backoff retries.
+
+    Transient HTTP 429/5xx and connection errors retry the SAME request
+    (resumable session continues); other errors raise immediately.
+    """
+    attempt = 0
+    while True:
+        try:
             status, response = request.next_chunk()
-            if status:
-                logger.info("Upload progress: %d%%", int(status.progress() * 100))
-    except HttpError as exc:
-        logger.error(
-            "YouTube API HTTP error (%s): %s",
-            exc.resp.status,
-            exc.content.decode("utf-8", errors="replace"),
-        )
-        sys.exit(1)
-    except Exception as exc:
-        logger.error("Unexpected error during upload: %s", exc)
-        sys.exit(1)
+        except Exception as exc:  # HttpError / connection errors, duck-typed
+            code = _http_status(exc)
+            retryable = code in RETRYABLE_STATUSES or isinstance(
+                exc, (ConnectionError, TimeoutError, OSError))
+            if not retryable or attempt >= max_retries:
+                raise
+            delay = min(60.0, (2 ** attempt) * 2.0)
+            logger.warning("Upload chunk failed (%s); retry %d/%d in %.0fs",
+                           code or type(exc).__name__, attempt + 1, max_retries, delay)
+            sleep(delay)
+            attempt += 1
+            continue
+        if status is not None and on_progress is not None:
+            on_progress(status)
+        if response is not None:
+            return response
 
-    video_id = response.get("id")
+
+def verify_upload(youtube, video_id: str, expected_title: str | None = None) -> dict:
+    """Read the uploaded video back and confirm it exists as scheduled."""
+    resp = youtube.videos().list(part="snippet,status", id=video_id).execute()
+    items = resp.get("items") or []
+    if not items:
+        raise RuntimeError(f"Post-upload verify failed: video {video_id} not found.")
+    item = items[0]
+    snippet, status = item.get("snippet") or {}, item.get("status") or {}
+    if expected_title and snippet.get("title") != expected_title:
+        raise RuntimeError(
+            f"Post-upload verify failed: title mismatch "
+            f"({snippet.get('title')!r} != {expected_title!r}).")
+    return {
+        "video_id": video_id,
+        "url": f"https://www.youtube.com/shorts/{video_id}",
+        "title": snippet.get("title"),
+        "privacy_status": status.get("privacyStatus"),
+        "publish_at": status.get("publishAt"),
+        "contains_synthetic_media": status.get("containsSyntheticMedia"),
+    }
+
+
+def build_youtube_client():
+    """Lazy google imports: validation/dry-run need no google packages."""
+    from google.auth.exceptions import RefreshError
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+
+    missing = [k for k in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
+               if not os.environ.get(k, "").strip()]
+    if missing:
+        raise RuntimeError(f"Missing environment variable(s): {', '.join(missing)}")
+    credentials = Credentials(
+        token=None,
+        refresh_token=os.environ["YT_REFRESH_TOKEN"].strip(),
+        token_uri=TOKEN_URI,
+        client_id=os.environ["YT_CLIENT_ID"].strip(),
+        client_secret=os.environ["YT_CLIENT_SECRET"].strip(),
+        scopes=SCOPES,
+    )
+    try:
+        credentials.refresh(Request())
+    except RefreshError as exc:
+        raise RuntimeError(f"Failed to refresh YouTube OAuth token: {exc}") from exc
+    return build("youtube", "v3", credentials=credentials, cache_discovery=False)
+
+
+def upload_video(video_path: str, title: str, description: str, publish_at: str,
+                 adhyay: int, dry_run: bool = False, youtube=None,
+                 now: datetime | None = None) -> dict:
+    """Validate, then (unless dry_run) resumable-upload + verify.
+
+    Returns {"dry_run": True, "body": ..., "probe": ...} for dry runs,
+    otherwise the verify_upload() summary including video_id/url.
+    """
+    body = build_request_body(title, description, publish_at, adhyay, now=now)
+    probe_summary = validate_video_probe(probe_video(video_path))
+    if dry_run:
+        return {"dry_run": True, "body": body, "probe": probe_summary,
+                "note": "No credentials used, nothing uploaded."}
+
+    from googleapiclient.http import MediaFileUpload
+
+    client = youtube or build_youtube_client()
+    media = MediaFileUpload(video_path, mimetype="video/mp4",
+                            chunksize=CHUNK_SIZE, resumable=True)
+    request = client.videos().insert(part="snippet,status", body=body, media_body=media)
+    logger.info("Starting resumable upload of %s scheduled at %s",
+                video_path, body["status"]["publishAt"])
+    response = execute_resumable(
+        request,
+        on_progress=lambda s: logger.info("Upload progress: %d%%", int(s.progress() * 100)),
+    )
+    video_id = (response or {}).get("id")
     if not video_id:
-        logger.error("Upload finished without returning a video ID. Response: %s", response)
-        sys.exit(1)
-
-    video_url = f"https://www.youtube.com/shorts/{video_id}"
-    logger.info("Upload complete! Video ID: %s (%s)", video_id, video_url)
-    return video_id
+        raise RuntimeError(f"Upload finished without a video ID: {response!r}")
+    return verify_upload(client, video_id, expected_title=body["snippet"]["title"])
 
 
-def main() -> None:
-    args = sys.argv[1:]
-    adhyay = None
-    if "--adhyay" in args:
-        idx = args.index("--adhyay")
-        if idx + 1 >= len(args):
-            print("Error: --adhyay requires a chapter number (1-18).", file=sys.stderr)
-            sys.exit(2)
-        adhyay = int(args[idx + 1])
-        args = args[:idx] + args[idx + 2 :]
-
-    if len(args) != 4:
-        print(
-            "Usage: python3 upload_youtube.py <video_path> <title> <description> <publish_at_iso8601> [--adhyay <chapter>]",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-
-    video_path, title, description, publish_at = args
-    upload_video(video_path, title, description, publish_at, adhyay=adhyay)
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s [%(levelname)s] %(message)s")
+    parser = argparse.ArgumentParser(description="Upload a human-approved GeetaTalks Short.")
+    parser.add_argument("video_path")
+    parser.add_argument("title")
+    parser.add_argument("description")
+    parser.add_argument("publish_at", help="Tz-aware ISO8601, e.g. 2026-12-23T07:00:00+05:30")
+    parser.add_argument("--adhyay", required=True, help="Chapter number, integer 1-18")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Validate + print request body; no credentials, no upload.")
+    args = parser.parse_args(argv)
+    try:
+        adhyay = validate_adhyay(args.adhyay)
+        result = upload_video(args.video_path, args.title, args.description,
+                              args.publish_at, adhyay, dry_run=args.dry_run)
+    except ValidationError as exc:
+        print(f"VALIDATION FAILED: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # upload/API failures: fail loudly, mark nothing done
+        print(f"UPLOAD FAILED: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
