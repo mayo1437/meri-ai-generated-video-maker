@@ -496,7 +496,8 @@ def draw_plaque(img, t):
 def placard(img, text, alpha, y1, fnt=F_CAP, seal=True):
     txt = wrap(text, fnt, 830)
     bh = 60 + len(txt) * 54; y0 = y1 - bh
-    d = ImageDraw.Draw(img, "RGBA")
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer, "RGBA")
     d.rounded_rectangle([72, y0, W - 72, y1], 18, fill=(34, 19, 13, alpha),
                         outline=(201, 138, 38, min(255, alpha + 13)), width=3)
     if seal:
@@ -505,8 +506,11 @@ def placard(img, text, alpha, y1, fnt=F_CAP, seal=True):
     ty = y0 + (bh - len(txt) * 54) / 2 + 8
     for ln in txt:
         d.text(((W + 56) / 2 if seal else W / 2, ty), ln, font=fnt,
-               fill=(243, 226, 191), anchor="ma"); ty += 54
-    return img
+               fill=(243, 226, 191, 255), anchor="ma"); ty += 54
+    if alpha < 248:  # fade text with the placard, never pop ahead of it
+        a = layer.split()[3].point(lambda v: int(v * alpha / 248))
+        layer.putalpha(a)
+    return Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
 
 def draw_caption(img, t):
     for cap in CAPS:

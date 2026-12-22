@@ -48,6 +48,12 @@ animation, fixed Krishna) and the 15s audio proof was approved
   silence-gap check, loudness/true-peak, ASR transcript match, visual
   inspection incl. reverence/dignity. Prove with style frames / short
   proof before full render when direction changes.
+- **Message-first casting (Suhani 2026-12-23):** "it's Geeta, not
+  Krishna's — we are spreading good messages." Future films are
+  message-first with varied characters/scenes/metaphors from daily life
+  and the shloka's context (Arjun, Sanjay, nature, ordinary people).
+  Krishna appears where the shloka/dialogue calls for him — dignified
+  when he does — not in every frame or every film.
 - **Automation:** Google Sheets hook-approval (section 6); Suhani
   approves hooks, scheduled runner renders/posts to YouTube + Instagram
   with caption/hashtags, she checks analytics manually. **Human approval
