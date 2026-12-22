@@ -90,8 +90,19 @@ pre-assigned slots, no other policy anywhere.
 - `claim_next` is idempotent (a retry resumes the same claim);
   `mark_uploaded` requires a real `video_id` and is idempotent;
   failures release the claim back to pending with `last_error` kept.
-- **Quality cadence:** at most one film per slot, and only when it passes
-  every gate below. Missing a slot to fix a film is correct behaviour.
+- **Cadence (locked, Suhani 2026-12-23): 3 videos/day at 07:00, 13:00
+  and 19:00 IST, covering all 701 shlokas with NO repeats.** Dates are
+  regenerated from the approval/start date at claim time — the stale
+  pre-assigned `scheduled_slot_ist` values in `shlokas.json` (from
+  2026-12-21) are never fired in the past and never inherited as
+  `publish_at` for pending items. Dedupe is enforced in code:
+  `claim_next` never picks done/uploaded/claimed items, items with a
+  `video_id` already written back, or duplicate ids; claims are atomic
+  (temp-file + rename) and idempotent, and `mark_uploaded` requires and
+  records the real `video_id` (the Antigravity repeat cause was state
+  not persisting between fresh-container runs). At most one film per
+  slot, only when it passes every gate below; missing a slot to fix a
+  film is correct behaviour.
 
 ## 3. Directed workflow (every film, in order)
 

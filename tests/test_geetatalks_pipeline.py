@@ -412,9 +412,9 @@ class TestRepoFiles(unittest.TestCase):
                       ".venv-geetatalks/", ".env"):
             self.assertIn(token, text)
 
-    def test_rules_v4(self):
+    def test_rules_v5(self):
         rules = self._read("AUTOPILOT_RULES.md")
-        for token in ("v4", "three candidate structures", "24 fps", "1080",
+        for token in ("v5", "shadow puppetry", "no repeats", "701", "three candidate structures", "30 fps", "1080",
                       "−14 LUFS", "semantic", "ASR", "contact sheet",
                       "Human approval", "Geeta Adhyay", "fresh"):
             self.assertIn(token.lower(), rules.lower(), msg=token)
