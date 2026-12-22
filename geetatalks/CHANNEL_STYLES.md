@@ -7,7 +7,7 @@ No daily improvisation.
   scenes, powerful clean dry old-man Hindi voice, 3/day 07/13/19 IST,
   all 701 shlokas, no repeats. SEO: title/description/tags always carry
   `Geeta Adhyay N Shloka M` search phrases (see AUTOPILOT_RULES.md).
-- **VS (gods/monsters/astras/history)** — Sci-Fi Sitcom Arena. Two fixed
+- **VS (ghosts/monsters/weapons/demons/cryptids/cursed objects; NO gods, NO heroes)** — Sci-Fi Sitcom Arena. Two fixed
   hosts (cocky alien + deadpan robot) carry tight funny banter; fighters
   as majestic holograms/silhouettes; jokes on hosts, never on gods.
   English voiceover LOCKED 2026-12-23: deep clean male, Corpse-Husband
