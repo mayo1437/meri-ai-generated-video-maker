@@ -1,4 +1,4 @@
-# GeetaTalks Rules (v5)
+# GeetaTalks Rules (v6)
 
 Permanent production rules for every GeetaTalks YouTube Short in
 `mayo1437/meri-ai-generated-video-maker`. GeetaTalks exists to genuinely
@@ -251,3 +251,106 @@ approved by Suhani and each connector is verified.**
    film approval. Automation removes labour, not judgement.
 5. **Analytics** columns are filled manually (or by a later API job);
    Suhani reviews and steers hooks — the sheet is the control panel.
+
+---
+
+## 7. EVERY VIDEO UNIQUE (v6, Lenal 2026-12-23 — hard rule)
+
+Lenal rejected 2.14 and 2.48: "same animation and everything is same,
+same Krishna as well sloppy looking nothing has changed." Verified: both
+films called the identical `storm/krishna1/krishna2/path/sunrise` scenes.
+Her standing order: **every video has to be unique rather than this same.**
+Template reuse is a defect equal to bad audio. A skipped slot beats a
+repeat-looking film.
+
+### Banned (never reuse, in any film)
+- Arjun-in-boat / storm-waves opening.
+- The identical Krishna pose with the giant sun-disc halo swallowing the
+  frame; thin stick-limb Krishna; sloppy puppet wobble.
+- Footprint hill path scene; Arjun-on-rock ending; lamp-arch scene as a
+  filler beat.
+- The same scene sequence, compositions, camera moves or colour palette
+  as either of the previous 2 films. Swapping captions/text over old
+  scenes is NOT a new film.
+- Calling a previous film's `render_scene` shots. Shared utilities are
+  only: cloth/lamp tonemap, caption placard, shloka plaque, stage frame,
+  audio mastering helpers. Scenes and puppets are drawn fresh per film.
+
+### Unique per shloka (required)
+- **Own metaphor + world:** invent a visual metaphor from the shloka's
+  meaning (farmer sowing, lamp-lighter, river, artisan, mother, traveller…)
+  with its own setting, props and palette. Message-first casting:
+  ordinary people/nature carry the teaching; Krishna only when the
+  dialogue truly needs him, Arjun only when the verse addresses him.
+- **Own compositions + camera:** at least 5-6 distinct shots in 25-30s,
+  varied shot sizes (close-up / wide / tracking / tilt / pull-back),
+  no shot framing copied from the previous 2 films.
+- **Palette rotation:** dominant colours differ visibly from the previous
+  film (dawn gold/green field vs indigo night vs vermilion festival…).
+- **Hook first 2s:** relatable human question/truth on screen + voice
+  immediately; opening frame must not resemble the previous film's.
+- **Treatment must name** the metaphor, world, casting, palette and how
+  each shot differs from the previous 2 films, before rendering.
+
+### Krishna design spec (when he appears)
+Fuller graceful proportions, broad torso, thick tapered limbs (never
+stick limbs), serene refined profile, elegant garments/sash, mor-pankh,
+slow majestic movement, subtle halo glow — never a giant sun disc behind
+him, never funny/cartoonish/sloppy. Inspect at thumbnail size.
+
+### Visual-novelty QA gate (fail = no upload)
+1. Extract 10 frames spread across the film + a contact sheet.
+2. Compare side-by-side with the previous 2 films' contact sheets:
+   scenes, poses, compositions, palette, opening and ending frames.
+3. If substantially repeated, QA FAILS: do not upload, report PROBLEM
+   in chat + email with what repeated, fix by re-directing the film.
+4. Record the metaphor/world/palette in the film's TREATMENT.md so the
+   next bot can avoid repeating it (uniqueness registry).
+
+### Competitor-analysis rules
+Evidence brief: `~/workspace/geetatalks/deliverables/geetatalks-uniqueness-analysis.md`
+(other Gita/Krishna/Hindi spiritual + animated story Shorts channels).
+Apply its hook, scene-change, caption, colour, title and uniqueness
+rules to every film; update the brief when re-researched.
+
+### Competitor-analysis rules (applied 2026-12-23, brief §4)
+- YouTube "inauthentic content" policy targets interchangeable/templated
+  videos; shared branding/voice/format beats are fine, the bulk must differ.
+  Shadow puppetry differentiates vs glossy AI-Krishna slideshows — keep it.
+- **Uniqueness registry + reject gate:** log world, metaphor, protagonist,
+  palette, opening composition, hook type, BGM per video (in TREATMENT.md);
+  reject if fewer than 5 of 7 differ vs any of the previous 3 videos.
+  Palette-only change = automatic fail.
+- **Cooldowns:** world 14 videos, metaphor 30, protagonist 6, palette 4,
+  composition 5, hook type 3. One day's 3 videos = 3 palettes, 3 worlds,
+  ≥2 hook types. Krishna on-screen/speaking ≤1 in 3 videos.
+- **Hook:** mid-action frame 1, pain/contradiction/question in first 2s,
+  no logo/greeting/chapter announcement, re-hook at 6-8s, payoff by ~24s.
+  Stock hook lines banned; fresh wording every film.
+- **Scenes:** 7-10 distinct compositions in 25-30s, visual change every
+  2-4s; beat sheet hook -> problem -> metaphor -> shloka -> application.
+- **Colour:** ≥12 registered palettes rotated, 2-3 colours/frame, strong
+  silhouette-vs-luminous-ground contrast, frame 1 readable at ~120px.
+- **Title:** Hindi emotional hook first, then adhyay+shloka SEO, rotate
+  patterns; never lead with the verse number alone.
+- **Repeat freely:** voice, caption system, shadow-puppet grammar, small
+  badge, posting times. **Must change:** world, metaphor, protagonist,
+  palette, composition, hook, scene sequence, BGM.
+- **Never publish to fill a slot:** build a gate-passed buffer; drop
+  cadence before shipping a duplicate.
+
+### Transcript on TOP + character quality (Lenal 2026-12-23, hard rules)
+- **Transcript/captions go on TOP of the frame, never the bottom.**
+  Narration transcript in an elegant plate in the top band (clear of the
+  very top edge/UI), large and readable; the Sanskrit shloka line, when
+  shown, also sits in that top plate. Nothing caption-like at the bottom.
+  (Supersedes any bottom-caption / middle-band caption guidance elsewhere.)
+- **Characters smooth and perfect, never floppy:** clean smooth shapes,
+  correct graceful proportions, curved tapered limbs with real joints,
+  proper hands with fingers (never ball hands), rounded refined faces
+  (never pointy noses or rectangular beard flaps), neat clothing with
+  clean folds, and the SAME character design consistent across every
+  scene of a film. Take more time for quality over speed; inspect each
+  still at full size and redo anything floppy, distorted or inconsistent
+  before rendering/posting. When Lenal asks, show the 10 images for her
+  approval before making or posting the film.

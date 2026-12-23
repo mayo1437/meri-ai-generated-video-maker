@@ -1,0 +1,1 @@
+2026-12-23: httplib2 resumable upload fails via proxy (RedirectMissingLocation) and bot hung 4h. Use gt_upload_requests.py (requests-based resumable) for ALL GeetaTalks uploads: gt_env.py .venv/bin/python gt_upload_requests.py <film> <title> <desc> <publish_at> <adhyay> <shloka>. Verified: 2.14 _ABs0fQa69w.
