@@ -1,4 +1,5 @@
-# Revenue Queue — 24 Dec 2026 onwards (NO approval mechanism)
+# Revenue Queue — 24 Dec 2026 onwards
+Cadence Lenal 2026-12-23 23:51 IST: **7 uploads/day** — GeetaTalks 3 (07/13/19), UntoldStories 2 history (13:30+19:30), StoriesForNight 2 uploads = 1 story Part1+Part2 (20:00+21:00; interpretation flagged — 2 complete stories would be 4 uploads/9 total). Workflow: Validation 1 + Validation 2 + preview mail beforehand, 'Stop dont post' holds, silence publishes (see VALIDATION-CHECKLIST.md).
 Lenal mandate 2026-12-23: Muse decides → generates → validates → uploads → reports. No hook/video approval. Validation rule before every share/post: clean audio/no distortion, voice full duration, AV sync (narration describes what's on screen), loudness -14 LUFS, frames/uniqueness vs previous, text rules. Fail = fix + re-validate, never upload unvalidated. Every video unique, nothing matching. Comment engine every upload: binary question first comment + reply to every comment in first hours (0 comments = biggest gap).
 
 ## Ready / scheduled now
@@ -6,7 +7,7 @@ Lenal mandate 2026-12-23: Muse decides → generates → validates → uploads �
 |---|---|---|
 | GeetaTalks | 3.21 animated | Scheduled 24 Dec 07:00 IST EOBtyfKzgl0, validated |
 | GeetaTalks | Next shlokas 3/day 07/13/19 | Bots produce 05/11/17, watchdogs verify+report chat/email |
-| WhoWinsTonight | Chudail P1/P2 | Live; retitle no-spoiler + binary comment (no reupload) |
+| StoriesForNight | Chudail P1/P2 | Live; retitle no-spoiler + binary comment (no reupload) |
 | UntoldStories | Natwarlal v5 AV-sync | Upload immediately when v5 validation passes; profile/banner ready |
 | UntoldStories | Channel @untoldstories-j1k | Connected, OAuth done |
 
@@ -17,7 +18,7 @@ Lenal mandate 2026-12-23: Muse decides → generates → validates → uploads �
 - WEEKLY LONG-FORM (watch-hours = only realistic YPP door, 4,000 hrs): every Sunday 10:00 IST, 12-18 min compilation "Geeta Adhyay 2 Sampoorna Saar" style — week's shlokas re-edited with chapter markers, calm narration bridges, playlist-linked from Shorts. Target 24k views @10min retention = 4,000 hrs. First: Sun 28 Dec, Adhyay 2+3 best performers (2.48-led).
 - Kill/scale by numbers: hook <50% viewed x5 = change hook style; >3x median = 3 variants of that emotion/theme.
 
-## WhoWinsTonight — story pair 2/day, 1hr gap, 20:00+21:00 IST
+## StoriesForNight (renamed WhoWinsTonight) — 2 uploads/day = 1 story pair, 1hr gap, 20:00+21:00 IST
 Decision on text: KEEP Lenal's no-text rule. Compensate revenue-side: monster close-up frame 1, rule/prohibition title+emoji, diegetic scoreboard/sign props, spoken binary question last 2s + pinned binary comment, 35-40s, each part pays off alone, no spoiler titles.
 Queue (unique settings, no rescuer, P2 second monster, escape+dark humor):
 1. 24 Dec: 13th Floor Wali Aunty (hostel lift, 12-floor building) P1/P2 — titles in analysis doc.
@@ -29,7 +30,7 @@ Queue (unique settings, no rescuer, P2 second monster, escape+dark humor):
 7. 30 Dec: Metro Last Coach (announcer names dead stations / inspector Pisach).
 Weekly long-form from Jan: 12-min "3 Horror Stories" compilation once 6 pairs exist.
 
-## UntoldStories — 1/day 19:30 IST, role-conflict + scoreboard
+## UntoldStories — 2/day 13:30+19:30 IST, role-conflict + scoreboard (hooks below consumed 2/day = 7 days; replenish weekly)
 Format: result-first hook, 3 roles opposite incentives, in-world scoreboard prop, punchline blame, stylized 3D (NOT Roblox), Hindi multi-voice, no captions/title cards.
 14-day hooks:
 1. Natwarlal sold Taj x3 (v5, launching)
